@@ -32,8 +32,8 @@ export async function createPortalAccount(clientId: string, formData: FormData) 
   const parsed = accountInput.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) redirect(`/clients/${clientId}/accounts?error=validation`);
   const value = parsed.data;
-  const [client] = await db.select({ id: clients.id, code: clients.code })
-    .from(clients).where(and(eq(clients.id, clientId), isNull(clients.deletedAt))).limit(1);
+  const [client] = await withTenantScope(db, { userType: "internal" }, (tx) => tx.select({ id: clients.id, code: clients.code })
+    .from(clients).where(and(eq(clients.id, clientId), isNull(clients.deletedAt))).limit(1));
   if (!client) redirect("/clients?error=not-found");
   const existing = await withTenantScope(db, { userType: "internal" }, (tx) =>
     tx.select({ id: clientUsers.id }).from(clientUsers).where(eq(clientUsers.username, value.username)).limit(1));
