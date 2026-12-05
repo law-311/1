@@ -6,6 +6,7 @@ export interface InternalSession {
   type: "internal";
   userId: string;
   departmentId: string | null;
+  mustChangePassword: boolean;
   permissions: ReadonlySet<string>;
 }
 
