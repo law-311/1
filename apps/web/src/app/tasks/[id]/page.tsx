@@ -1,0 +1,74 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { asc, and, eq } from "drizzle-orm";
+import { db } from "@platform/db/client";
+import { clients, departments, taskStatusHistory, tasks, users } from "@platform/db/schema";
+import { withTenantScope } from "@platform/db/tenant";
+import { getInternalSession } from "@/lib/auth";
+import { assignTask, setTaskPortalVisibility, transitionTask } from "../actions";
+
+const labels: Record<string,string> = {
+  new:"جديدة",assigned:"تم إسنادها",in_progress:"قيد التنفيذ",
+  waiting_client:"في انتظار مستندات العميل",review:"في انتظار المراجعة",
+  needs_revision:"تحتاج إلى تعديل",approved:"معتمدة",delivered:"تم تسليمها",
+  postponed:"مؤجلة",cancelled:"ملغاة",
+};
+const nextOptions: Record<string,string[]> = {
+  new:["cancelled"], assigned:["in_progress","waiting_client","postponed","cancelled"],
+  in_progress:["waiting_client","review","postponed","cancelled"],
+  waiting_client:["in_progress","postponed","cancelled"],
+  review:["needs_revision","approved","cancelled"],
+  needs_revision:["in_progress","review","postponed","cancelled"],
+  approved:["delivered"], postponed:["in_progress","cancelled"],
+  delivered:[],cancelled:[],
+};
+const permissionFor: Record<string,string> = {
+  review:"tasks.review",approved:"tasks.approve",delivered:"tasks.deliver",cancelled:"tasks.cancel",
+  in_progress:"tasks.edit",waiting_client:"tasks.edit",needs_revision:"tasks.review",postponed:"tasks.edit",
+};
+
+export default async function TaskDetailsPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{updated?:string;visibility?:string}>}) {
+  const session=await getInternalSession();
+  if(!session) redirect("/login");
+  const {id}=await params;
+  if(!db) throw new Error("قاعدة البيانات غير متاحة");
+  const [task]=await withTenantScope(db,{userType:"internal"},tx=>tx.select({
+    id:tasks.id,taskNo:tasks.taskNo,title:tasks.title,description:tasks.description,
+    status:tasks.status,priority:tasks.priority,dueDate:tasks.dueDate,
+    clientId:tasks.clientId,clientName:clients.tradeName,departmentId:tasks.departmentId,
+    departmentName:departments.nameAr,assigneeId:tasks.assigneeId,assigneeName:users.fullName,
+    reviewerId:tasks.reviewerId,clientVisible:tasks.clientVisible,clientStatusLabel:tasks.clientStatusLabel,
+    createdAt:tasks.createdAt,updatedAt:tasks.updatedAt,createdBy:tasks.createdBy,
+  }).from(tasks).innerJoin(clients,eq(tasks.clientId,clients.id))
+    .innerJoin(departments,eq(tasks.departmentId,departments.id))
+    .leftJoin(users,eq(tasks.assigneeId,users.id)).where(eq(tasks.id,id)).limit(1));
+  if(!task) notFound();
+  const inDepartment=session.permissions.has("tasks.view_department")&&session.departmentId===task.departmentId;
+  if(!session.permissions.has("tasks.view_all")&&!inDepartment
+    &&task.assigneeId!==session.userId&&task.reviewerId!==session.userId&&task.createdBy!==session.userId) notFound();
+  const [history,reviewer,employees]=await withTenantScope(db,{userType:"internal"},async tx=>Promise.all([
+    tx.select({id:taskStatusHistory.id,fromStatus:taskStatusHistory.fromStatus,toStatus:taskStatusHistory.toStatus,note:taskStatusHistory.note,changedAt:taskStatusHistory.createdAt,actorName:users.fullName})
+      .from(taskStatusHistory).leftJoin(users,eq(taskStatusHistory.changedBy,users.id))
+      .where(eq(taskStatusHistory.taskId,id)).orderBy(asc(taskStatusHistory.createdAt)),
+    task.reviewerId?tx.select({id:users.id,name:users.fullName}).from(users).where(eq(users.id,task.reviewerId)).limit(1):Promise.resolve([]),
+    tx.select({id:users.id,name:users.fullName}).from(users)
+      .where(and(eq(users.status,"active"),eq(users.departmentId,task.departmentId))).orderBy(users.fullName),
+  ]));
+  const query=await searchParams;
+  const allowed=nextOptions[task.status]||[];
+  const priorityLabels:Record<string,string>={low:"منخفضة",normal:"عادية",high:"عالية",urgent:"عاجلة"};
+  return <main className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-5xl">
+    <Link href="/tasks" className="text-sm text-[var(--blue)]">← إدارة المهام</Link>
+    <header className="mt-4 flex flex-wrap items-start justify-between gap-3"><div><p className="font-mono text-xs text-slate-400">{task.taskNo}</p><h1 className="mt-1 text-3xl font-bold text-[var(--navy)]">{task.title}</h1><p className="mt-2 text-sm text-slate-500">{task.clientName} · {task.departmentName}</p></div><span className="rounded-full bg-slate-100 px-3 py-1 text-sm">{labels[task.status]||task.status}</span></header>
+    {query.updated&&<p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم تحديث المهمة.</p>}
+    {query.visibility&&<p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم تحديث ظهور المهمة في بوابة العميل.</p>}
+    <section className="mt-6 grid gap-4 md:grid-cols-3">
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 md:col-span-2"><h2 className="font-bold text-[var(--navy)]">وصف العمل</h2><p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-700">{task.description}</p></div>
+      <div className="rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-bold text-[var(--navy)]">بيانات المهمة</h2><dl className="mt-3 space-y-3 text-sm"><div><dt className="text-slate-500">الأولوية</dt><dd className="mt-1 font-semibold">{priorityLabels[task.priority]||task.priority}</dd></div><div><dt className="text-slate-500">الاستحقاق</dt><dd className="mt-1 font-semibold">{task.dueDate||"غير محدد"}</dd></div><div><dt className="text-slate-500">المنفذ</dt><dd className="mt-1 font-semibold">{task.assigneeName||"غير مسندة"}</dd></div><div><dt className="text-slate-500">المراجع</dt><dd className="mt-1 font-semibold">{reviewer[0]?.name||"غير محدد"}</dd></div></dl></div>
+    </section>
+    {session.permissions.has("tasks.assign")&&["new","postponed","needs_revision"].includes(task.status)&&<section className="mt-5 rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-bold text-[var(--navy)]">إسناد المهمة</h2><form action={assignTask} className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto]"><input type="hidden" name="taskId" value={task.id}/><label className="grid gap-1 text-sm">المنفذ<select name="assigneeId" required className="rounded-lg border border-slate-300 bg-white p-2.5"><option value="">اختر</option>{employees.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label><label className="grid gap-1 text-sm">المراجع (يجب أن يختلف عن المنفذ)<select name="reviewerId" required className="rounded-lg border border-slate-300 bg-white p-2.5"><option value="">اختر</option>{employees.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label><button className="self-end rounded-xl bg-[var(--navy)] px-4 py-2.5 text-sm font-bold text-white">إسناد</button></form></section>}
+    {allowed.length>0&&<section className="mt-5 rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-bold text-[var(--navy)]">تحديث سير العمل</h2><div className="mt-3 flex flex-wrap gap-3">{allowed.filter(s=>session.permissions.has(permissionFor[s]||"tasks.edit")).map(s=><form key={s} action={transitionTask} className="flex min-w-[220px] flex-1 flex-col gap-2 rounded-xl bg-slate-50 p-3"><input type="hidden" name="taskId" value={task.id}/><input type="hidden" name="status" value={s}/>{(s==="approved"&&task.assigneeId===session.userId)&&<p className="text-xs text-amber-700">اعتماد استثنائي من المدير العام: اكتب سببًا موثقًا.</p>}<input name="note" maxLength={2000} placeholder={s==="cancelled"?"سبب الإلغاء (إلزامي)":s==="approved"&&task.assigneeId===session.userId?"سبب الاستثناء (10 أحرف على الأقل)":"ملاحظة (اختيارية)"} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"/><button className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">{labels[s]}</button></form>)}</div></section>}
+    {session.permissions.has("portal.visibility.toggle")&&<section className="mt-5 rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-bold text-[var(--navy)]">ظهور المهمة للعميل</h2><p className="mt-1 text-xs text-slate-500">لا يمكن نشر المهمة قبل اعتمادها أو تسليمها. لن يظهر للعميل أي وصف داخلي أو سجل مراجعة.</p><form action={setTaskPortalVisibility} className="mt-3 flex flex-wrap items-end gap-3"><input type="hidden" name="taskId" value={task.id}/><label className="grid gap-1 text-sm">الظهور<select name="visible" defaultValue={task.clientVisible?"true":"false"} className="rounded-lg border border-slate-300 bg-white p-2.5"><option value="false">غير ظاهرة</option><option value="true">ظاهرة للعميل</option></select></label><label className="grid min-w-64 flex-1 gap-1 text-sm">الحالة المبسطة للعميل<input name="clientStatusLabel" defaultValue={task.clientStatusLabel||""} maxLength={120} placeholder="مثال: تم إنجاز العمل وجارٍ التسليم" className="rounded-lg border border-slate-300 p-2.5"/></label><button className="rounded-xl bg-[var(--navy)] px-4 py-2.5 text-sm font-bold text-white">حفظ الظهور</button></form></section>}
+    <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-bold text-[var(--navy)]">السجل الزمني</h2><ol className="mt-4 space-y-4">{history.map(event=><li key={event.id} className="relative border-r-2 border-slate-200 pr-5"><span className="absolute -right-[5px] top-1 h-2 w-2 rounded-full bg-[var(--blue)]"/><p className="font-semibold text-sm">{event.fromStatus?labels[event.fromStatus]||event.fromStatus:"إنشاء"} ← {labels[event.toStatus]||event.toStatus}</p><p className="mt-1 text-xs text-slate-500">{event.actorName||"مستخدم"} · {event.changedAt.toLocaleString("ar-EG")}</p>{event.note&&<p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">{event.note}</p>}</li>)}</ol></section>
+  </div></main>;
+}
