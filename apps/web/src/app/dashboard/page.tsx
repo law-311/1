@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getInternalSession } from "@/lib/auth";
 import { logout } from "../login/actions";
@@ -19,9 +20,14 @@ export default async function DashboardPage() {
           </form>
         </header>
         <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">
-          <h2 className="font-bold text-[var(--navy)]">تم التحقق من الجلسة</h2>
-          <p className="mt-2 text-sm leading-7 text-slate-600">أنت مسجل دخول بحساب داخلي. ستظهر وحدات العملاء والعقود والمهام هنا بعد ربط خدماتها بقاعدة البيانات والصلاحيات.</p>
-          <p className="mt-4 text-xs text-slate-400">معرّف المستخدم: {session.userId}</p>
+          <h2 className="font-bold text-[var(--navy)]">مرحبًا بك في نظام إدارة المكتب</h2>
+          <p className="mt-2 text-sm leading-7 text-slate-600">تم التحقق من الجلسة الداخلية. اختر الوحدة التي تملك صلاحية الوصول إليها.</p>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {session.permissions.has("clients.view") && <Link href="/clients" className="rounded-xl border border-slate-200 p-4 transition hover:border-[var(--blue)]"><span className="font-bold text-[var(--navy)]">إدارة العملاء</span><p className="mt-1 text-sm text-slate-500">قائمة الشركات وتسجيل عميل جديد</p></Link>}
+            {session.permissions.has("contracts.view") && <div className="rounded-xl border border-slate-200 p-4 opacity-60"><span className="font-bold text-[var(--navy)]">العقود والخدمات</span><p className="mt-1 text-sm text-slate-500">ضمن دفعة التنفيذ التالية</p></div>}
+            {session.permissions.has("docs.view") && <div className="rounded-xl border border-slate-200 p-4 opacity-60"><span className="font-bold text-[var(--navy)]">المستندات</span><p className="mt-1 text-sm text-slate-500">ضمن دفعة التنفيذ التالية</p></div>}
+          </div>
+          <p className="mt-6 text-xs text-slate-400">معرّف المستخدم: {session.userId}</p>
         </section>
       </div>
     </main>
