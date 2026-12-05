@@ -20,3 +20,5 @@ jobs:
       - run: npm run build
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/platform
+      - name: Build production container
+        run: docker build --file Dockerfile --tag integrated-services-platform:ci .
