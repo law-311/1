@@ -22,15 +22,16 @@ export async function publishDocument(formData: FormData) {
   if (!doc || !doc.currentVersionId || doc.confidentiality !== "normal") {
     redirect(`/clients/${clientId}/documents?error=not-publishable`);
   }
+  const approvedVersionId = doc.currentVersionId;
   const published = await withTenantScope(db, { userType: "internal" }, async (tx) => {
     const rows = await tx.update(documents).set({ visibility: "client", updatedAt: new Date() })
-      .where(and(eq(documents.id, documentId), eq(documents.clientId, clientId), eq(documents.currentVersionId, doc.currentVersionId), eq(documents.confidentiality, "normal"), isNull(documents.deletedAt)))
+      .where(and(eq(documents.id, documentId), eq(documents.clientId, clientId), eq(documents.currentVersionId, approvedVersionId), eq(documents.confidentiality, "normal"), isNull(documents.deletedAt)))
       .returning({ id: documents.id });
     if (!rows.length) return false;
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId, clientId,
       entityType: "document", entityId: documentId, action: "deliver",
-      before: { visibility: doc.visibility }, after: { visibility: "client", currentVersionId: doc.currentVersionId },
+      before: { visibility: doc.visibility }, after: { visibility: "client", currentVersionId: approvedVersionId },
     });
     return true;
   });
