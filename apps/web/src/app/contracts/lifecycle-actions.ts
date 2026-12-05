@@ -85,7 +85,8 @@ export async function renewContract(formData: FormData) {
   const [source] = await withTenantScope(database, { userType: "internal" }, (tx) =>
     tx.select().from(contracts).where(and(eq(contracts.id, parsed.data.contractId), isNull(contracts.deletedAt))).limit(1));
   if (!source || !["active", "expiring", "expired"].includes(source.status)) redirect("/contracts?error=not-renewable");
-  const sourceServices = await database.select().from(contractServices).where(eq(contractServices.contractId, source.id));
+  const sourceServices = await withTenantScope(database, { userType: "internal" }, (tx) =>
+    tx.select().from(contractServices).where(eq(contractServices.contractId, source.id)));
   if (!sourceServices.length) redirect(`/contracts/${source.id}?error=no-services`);
   const newId = randomUUID();
   const contractNo = `CTR-${new Date().getFullYear()}-${newId.slice(0, 8).toUpperCase()}`;
