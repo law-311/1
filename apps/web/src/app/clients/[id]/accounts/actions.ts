@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@platform/db/client";
-import { auditLogs, clientUsers, clients } from "@platform/db/schema";
+import { auditLogs, clientUsers, clients, sessions } from "@platform/db/schema";
 import { hashPassword } from "@platform/auth/password";
 import { requirePermission } from "@platform/auth/permissions";
 import { getInternalSession } from "@/lib/auth";
@@ -78,8 +78,8 @@ export async function setPortalAccountStatus(clientId: string, formData: FormDat
       .returning({ id: clientUsers.id, username: clientUsers.username, status: clientUsers.status }));
   if (!rows.length) redirect(`/clients/${clientId}/accounts?error=not-found`);
   if (status === "suspended") {
-    await db.update((await import("@platform/db/schema")).sessions).set({ revokedAt: new Date() })
-      .where(and(eq((await import("@platform/db/schema")).sessions.userType, "client"), eq((await import("@platform/db/schema")).sessions.userId, accountId), isNull((await import("@platform/db/schema")).sessions.revokedAt)));
+    await db.update(sessions).set({ revokedAt: new Date() })
+      .where(and(eq(sessions.userType, "client"), eq(sessions.userId, accountId), isNull(sessions.revokedAt)));
   }
   await db.insert(auditLogs).values({
     actorType: "internal", actorId: session.userId, clientId,
