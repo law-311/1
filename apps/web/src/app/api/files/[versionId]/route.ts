@@ -66,7 +66,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ver
       entityType: "document", entityId: record.documentId, action: "download",
       after: { versionId, actorType: internal ? "internal" : "client" },
     });
-    return NextResponse.redirect(url, { status: 302 });
+    const response = NextResponse.redirect(url, { status: 302 });
+    response.headers.set("Cache-Control", "no-store");
+    return response;
   } catch {
     return NextResponse.json({ error: "تعذر إنشاء رابط تنزيل آمن" }, { status: 503 });
   }
