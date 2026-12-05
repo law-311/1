@@ -1,37 +1,36 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { and, desc, ilike, isNull, or } from "drizzle-orm";
 import { getInternalSession } from "@/lib/auth";
 import { requirePermission } from "@platform/auth/permissions";
 import { db } from "@platform/db/client";
 import { clients } from "@platform/db/schema";
-import { desc } from "drizzle-orm";
 
-const statusLabels: Record<string, string> = {
-  lead: "محتمل", active: "نشط", suspended: "موقوف", terminated: "منتهي",
-};
+const statusLabels: Record<string, string> = { lead: "محتمل", active: "نشط", suspended: "موقوف", terminated: "منتهي" };
 
-export default async function ClientsPage() {
+export default async function ClientsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; archived?: string }> }) {
   const session = await getInternalSession();
   if (!session) redirect("/login");
   requirePermission(session, "clients.view");
+  const params = await searchParams;
+  const q = (params.q || "").trim().slice(0, 100);
+  const status = ["lead", "active", "suspended", "terminated"].includes(params.status || "") ? params.status : undefined;
   const rows = db ? await db.select({
     id: clients.id, code: clients.code, legalNameAr: clients.legalNameAr,
     tradeName: clients.tradeName, activity: clients.activity, status: clients.status,
     phone: clients.phone, createdAt: clients.createdAt,
-  }).from(clients).orderBy(desc(clients.createdAt)).limit(100) : [];
+  }).from(clients).where(and(
+    isNull(clients.deletedAt),
+    status ? (await import("drizzle-orm")).eq(clients.status, status as "lead" | "active" | "suspended" | "terminated") : undefined,
+    q ? or(ilike(clients.legalNameAr, `%${q}%`), ilike(clients.tradeName, `%${q}%`), ilike(clients.code, `%${q}%`), ilike(clients.taxRegNo, `%${q}%`)) : undefined,
+  )).orderBy(desc(clients.createdAt)).limit(100) : [];
 
-  return <main className="min-h-screen px-4 py-8 sm:px-6">
-    <div className="mx-auto max-w-6xl">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div><Link href="/dashboard" className="text-sm text-[var(--blue)]">لوحة التحكم</Link><h1 className="mt-2 text-3xl font-bold text-[var(--navy)]">العملاء</h1><p className="mt-2 text-sm text-slate-500">سجل الشركات والعملاء المتعاملين مع المكتب</p></div>
-        {session.permissions.has("clients.create") && <Link href="/clients/new" className="rounded-xl bg-[var(--navy)] px-5 py-3 text-sm font-bold text-white">+ عميل جديد</Link>}
-      </div>
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        <div className="border-b border-slate-100 px-5 py-4"><p className="font-semibold text-slate-800">قائمة العملاء <span className="mr-2 text-xs font-normal text-slate-400">{rows.length} سجل (بحد أقصى 100)</span></p></div>
-        {rows.length === 0 ? <div className="px-6 py-14 text-center"><p className="font-bold text-slate-700">لا يوجد عملاء مسجلون حتى الآن</p><p className="mt-2 text-sm text-slate-500">ابدأ بإضافة أول شركة إلى قاعدة بيانات المكتب.</p>{session.permissions.has("clients.create") && <Link href="/clients/new" className="mt-5 inline-flex rounded-xl bg-[var(--blue)] px-5 py-3 text-sm font-bold text-white">إضافة أول عميل</Link>}</div> :
-        <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-right text-sm"><thead className="bg-slate-50 text-slate-500"><tr><th className="px-5 py-3">الكود</th><th className="px-5 py-3">الاسم القانوني</th><th className="px-5 py-3">الاسم التجاري</th><th className="px-5 py-3">النشاط</th><th className="px-5 py-3">الحالة</th><th className="px-5 py-3">الهاتف</th></tr></thead><tbody>{rows.map((client) => <tr key={client.id} className="border-t border-slate-100"><td className="px-5 py-4 font-mono text-xs text-slate-500">{client.code}</td><td className="px-5 py-4 font-semibold text-[var(--navy)]">{client.legalNameAr}</td><td className="px-5 py-4">{client.tradeName}</td><td className="px-5 py-4">{client.activity || "—"}</td><td className="px-5 py-4"><span className="rounded-full bg-slate-100 px-3 py-1 text-xs">{statusLabels[client.status] || client.status}</span></td><td className="px-5 py-4">{client.phone || "—"}</td></tr>)}</tbody></table></div>}
-      </section>
-      <p className="mt-3 text-xs text-slate-400">يتم عرض أحدث 100 سجل. تفاصيل الملف والتصفية المتقدمة ضمن الدفعات التالية.</p>
-    </div>
-  </main>;
+  return <main className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-6xl">
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-4"><div><Link href="/dashboard" className="text-sm text-[var(--blue)]">لوحة التحكم</Link><h1 className="mt-2 text-3xl font-bold text-[var(--navy)]">العملاء</h1><p className="mt-2 text-sm text-slate-500">سجل الشركات والعملاء المتعاملين مع المكتب</p></div>{session.permissions.has("clients.create") && <Link href="/clients/new" className="rounded-xl bg-[var(--navy)] px-5 py-3 text-sm font-bold text-white">+ عميل جديد</Link>}</div>
+    {params.archived === "1" && <p className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تمت أرشفة ملف العميل بنجاح.</p>}
+    <form className="mb-4 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-[1fr_190px_auto]"><input name="q" defaultValue={q} placeholder="ابحث بالاسم أو الكود أو الرقم الضريبي" className="rounded-xl border border-slate-300 px-3 py-3 text-sm" /><select name="status" defaultValue={status || ""} className="rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm"><option value="">كل الحالات</option><option value="lead">محتمل</option><option value="active">نشط</option><option value="suspended">موقوف</option><option value="terminated">منتهي</option></select><button className="rounded-xl bg-[var(--navy)] px-5 py-3 text-sm font-bold text-white">بحث</button></form>
+    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white"><div className="border-b border-slate-100 px-5 py-4 font-semibold text-slate-800">نتائج البحث <span className="mr-2 text-xs font-normal text-slate-400">{rows.length} سجل (بحد أقصى 100)</span></div>
+      {rows.length === 0 ? <div className="px-6 py-14 text-center"><p className="font-bold text-slate-700">لا توجد نتائج مطابقة</p><p className="mt-2 text-sm text-slate-500">جرّب تعديل كلمات البحث أو حالة العميل.</p></div> : <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-right text-sm"><thead className="bg-slate-50 text-slate-500"><tr><th className="px-5 py-3">الكود</th><th className="px-5 py-3">الاسم القانوني</th><th className="px-5 py-3">الاسم التجاري</th><th className="px-5 py-3">النشاط</th><th className="px-5 py-3">الحالة</th><th className="px-5 py-3">الهاتف</th><th className="px-5 py-3">الملف</th></tr></thead><tbody>{rows.map(c => <tr key={c.id} className="border-t border-slate-100"><td className="px-5 py-4 font-mono text-xs text-slate-500">{c.code}</td><td className="px-5 py-4 font-semibold text-[var(--navy)]">{c.legalNameAr}</td><td className="px-5 py-4">{c.tradeName}</td><td className="px-5 py-4">{c.activity || "—"}</td><td className="px-5 py-4">{statusLabels[c.status] || c.status}</td><td className="px-5 py-4">{c.phone || "—"}</td><td className="px-5 py-4"><Link href={`/clients/${c.id}`} className="font-semibold text-[var(--blue)]">فتح الملف ←</Link></td></tr>)}</tbody></table></div>}
+    </section><p className="mt-3 text-xs text-slate-400">تظهر السجلات غير المؤرشفة فقط. حد العرض 100 نتيجة.</p>
+  </div></main>;
 }
