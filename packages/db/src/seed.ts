@@ -74,6 +74,51 @@ const permissionDefinitions: Array<[string, string]> = [
   ["audit.view", "عرض سجل العمليات"], ["search.global", "البحث الموحد"],
 ];
 
+
+const defaultRolePermissions: Array<[string, string[]]> = [
+  ["dept_manager", [
+    "clients.view", "clients.edit", "contracts.view", "contracts.edit", "contracts.approve",
+    "services.view", "tasks.view_department", "tasks.create", "tasks.edit", "tasks.assign",
+    "tasks.review", "tasks.approve", "visits.view", "visits.create", "visits.edit",
+    "visits.complete", "portal.requests.view", "portal.requests.respond", "portal.requests.close",
+    "docs.view", "docs.upload", "docs.edit", "reports.view", "reports.create",
+    "reports.review", "reports.approve", "search.global",
+  ]],
+  ["lawyer", [
+    "clients.view", "contracts.view", "services.view", "legal.cases.view", "legal.cases.create",
+    "legal.cases.edit", "legal.cases.close", "legal.hearings.manage", "legal.consultations.write",
+    "legal.consultations.approve", "legal.claims.manage", "legal.labor.manage", "legal.library.view",
+    "legal.library.manage", "tasks.view_assigned", "visits.view", "portal.requests.view",
+    "portal.requests.respond", "docs.view", "docs.upload", "reports.view", "reports.create", "search.global",
+  ]],
+  ["accountant", [
+    "clients.view", "clients.view_financials", "contracts.view", "services.view", "acc.coa.manage",
+    "acc.entries.view", "acc.entries.create", "acc.entries.review", "acc.entries.post",
+    "acc.periods.close", "acc.reports.view", "acc.inventory.manage", "acc.parties.manage",
+    "tasks.view_assigned", "visits.view", "docs.view", "docs.upload", "reports.view",
+    "reports.create", "billing.invoices.view", "billing.invoices.create", "billing.payments.record",
+    "search.global",
+  ]],
+  ["tax_officer", [
+    "clients.view", "contracts.view", "services.view", "tax.files.view", "tax.files.manage",
+    "tax.returns.prepare", "tax.returns.review", "tax.returns.submit", "tax.obligations.manage",
+    "tax.assessments.manage", "tax.notices.manage", "tax.rules.manage", "tasks.view_assigned",
+    "visits.view", "portal.requests.view", "portal.requests.respond", "docs.view", "docs.upload",
+    "reports.view", "reports.create", "search.global",
+  ]],
+  ["secretary", [
+    "clients.view", "clients.create", "clients.edit", "contracts.view", "services.view",
+    "visits.view", "visits.create", "visits.edit", "portal.requests.view", "portal.requests.respond",
+    "docs.view", "docs.upload", "docs.edit", "tasks.view_department", "tasks.create", "tasks.edit",
+    "tasks.assign", "search.global",
+  ]],
+  ["visits_marketing", [
+    "clients.view", "clients.create", "clients.edit", "services.view", "visits.view",
+    "visits.create", "visits.edit", "visits.complete", "crm.leads.view", "crm.leads.manage",
+    "crm.leads.convert", "tasks.view_assigned", "tasks.create", "docs.view", "docs.upload", "search.global",
+  ]],
+];
+
 const serviceCatalog = [
   ["LEGAL-CONSULT", "استشارات وخدمات قانونية", "legal", "تقديم الاستشارات والخدمات القانونية", "monthly"],
   ["ACCOUNTING", "مسك الدفاتر وإعداد الحسابات", "accounting", "خدمات المحاسبة وإعداد التقارير المالية", "monthly"],
@@ -98,6 +143,17 @@ try {
     if (superAdmin) {
       for (const permission of permissionRows) {
         await tx`INSERT INTO role_permissions (role_id, permission_id) VALUES (${superAdmin.id}, ${permission.id}) ON CONFLICT DO NOTHING`;
+      }
+    }
+    const permissionByCode = new Map(permissionRows.map((permission) => [permission.code, permission.id]));
+    for (const [roleCode, codes] of defaultRolePermissions) {
+      const [role] = await tx`SELECT id FROM roles WHERE code = ${roleCode} AND scope = 'internal' LIMIT 1`;
+      if (!role) continue;
+      for (const code of codes) {
+        const permissionId = permissionByCode.get(code);
+        if (permissionId) {
+          await tx`INSERT INTO role_permissions (role_id, permission_id) VALUES (${role.id}, ${permissionId}) ON CONFLICT DO NOTHING`;
+        }
       }
     }
     for (const [code, name, departmentCode, description, billingUnit] of serviceCatalog) {
