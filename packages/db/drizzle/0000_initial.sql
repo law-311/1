@@ -145,7 +145,7 @@ CREATE INDEX audit_ts_idx ON audit_logs(ts);
 DO $$
 DECLARE table_name text;
 BEGIN
-  FOREACH table_name IN ARRAY ARRAY['client_users','contracts','documents'] LOOP
+  FOREACH table_name IN ARRAY ARRAY['clients','client_users','contracts','documents'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', table_name);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', table_name);
     EXECUTE format(
