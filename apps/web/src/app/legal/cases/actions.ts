@@ -58,11 +58,11 @@ export async function addLegalHearing(formData:FormData) {
   court:z.string().trim().min(2).max(180),circuit:z.string().trim().max(180).optional(),judge:z.string().trim().max(180).optional(),
   purpose:z.string().trim().min(2).max(1000),outcome:z.enum(["scheduled","adjourned","reserved","judgment","struck_out","attendance_proved","other"]),
   nextHearingDate:dateSchema.optional(),nextAction:z.string().trim().max(2000).optional(),attendedBy:z.string().uuid().optional(),
-  notes:z.string().trim().max(5000).optional(),
+  notes:z.string().trim().max(5000).optional(),sourceReference:z.string().trim().max(2000).optional(),
  }).safeParse({caseId:formData.get("caseId"),hearingDate:formData.get("hearingDate"),hearingTime:optionalText(formData.get("hearingTime")),
   court:formData.get("court"),circuit:optionalText(formData.get("circuit")),judge:optionalText(formData.get("judge")),
   purpose:formData.get("purpose"),outcome:formData.get("outcome"),nextHearingDate:optionalText(formData.get("nextHearingDate")),
-  nextAction:optionalText(formData.get("nextAction")),attendedBy:optionalText(formData.get("attendedBy")),notes:optionalText(formData.get("notes"))});
+  nextAction:optionalText(formData.get("nextAction")),attendedBy:optionalText(formData.get("attendedBy")),notes:optionalText(formData.get("notes")),sourceReference:optionalText(formData.get("sourceReference"))});
  if(!parsed.success) redirect("/legal/cases?error=hearing");
  const d=parsed.data; if(d.outcome==="adjourned"&&!d.nextHearingDate) redirect(`/legal/cases/${d.caseId}?error=next-date`);
  await withTenantScope(db,{userType:"internal"},async tx=>{
@@ -71,7 +71,7 @@ export async function addLegalHearing(formData:FormData) {
   const hearingId=randomUUID();
   await tx.insert(legalHearings).values({id:hearingId,caseId:c.id,clientId:c.clientId,hearingDate:d.hearingDate,
    hearingTime:d.hearingTime??null,court:d.court,circuit:d.circuit??null,judge:d.judge??null,purpose:d.purpose,
-   outcome:d.outcome,nextAction:d.nextAction??null,attendedBy:d.attendedBy??session.userId,notes:d.notes??null,createdBy:session.userId});
+   outcome:d.outcome,nextAction:d.nextAction??null,sourceReference:d.sourceReference??null,attendedBy:d.attendedBy??session.userId,notes:d.notes??null,createdBy:session.userId});
   if(d.nextHearingDate){
    await tx.insert(legalHearings).values({caseId:c.id,clientId:c.clientId,hearingDate:d.nextHearingDate,court:d.court,
     circuit:d.circuit??null,purpose:"جلسة تالية بعد الإجراء السابق",outcome:"scheduled",createdBy:session.userId});
