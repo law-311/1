@@ -52,7 +52,9 @@ export async function POST(request: Request) {
   let form: FormData;
   try {
     const body = await readBoundedBody(request, MAX_DOCUMENT_BYTES + 256 * 1024);
-    const boundedRequest = new Request(request.url, { method: "POST", headers: request.headers, body: new Uint8Array(body) });
+    const contentType = request.headers.get("content-type");
+    if (!contentType?.toLowerCase().startsWith("multipart/form-data;")) throw new Error("INVALID_CONTENT_TYPE");
+    const boundedRequest = new Request(request.url, { method: "POST", headers: { "content-type": contentType }, body: new Uint8Array(body) });
     form = await boundedRequest.formData();
   } catch (error) {
     if (error instanceof Error && error.message === "BODY_TOO_LARGE") {
