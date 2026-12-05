@@ -6,12 +6,13 @@ import { requirePermission } from "@platform/auth/permissions";
 import { db } from "@platform/db/client";
 import { clients } from "@platform/db/schema";
 import { updateClient } from "../../actions";
+import { withTenantScope } from "@platform/db/tenant";
 
 export default async function EditClientPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{error?:string}>}) {
  const session=await getInternalSession(); if(!session) redirect("/login"); requirePermission(session,"clients.edit");
  if(!db) throw new Error("قاعدة البيانات غير متصلة");
  const {id}=await params; const query=await searchParams;
- const [c]=await db.select().from(clients).where(and(eq(clients.id,id),isNull(clients.deletedAt))).limit(1);
+ const [c]=await withTenantScope(db,{userType:"internal"},tx=>tx.select().from(clients).where(and(eq(clients.id,id),isNull(clients.deletedAt))).limit(1));
  if(!c) notFound();
  const action=updateClient.bind(null,id);
  const fields=[["legalNameAr","الاسم القانوني بالعربية",c.legalNameAr],["tradeName","الاسم التجاري",c.tradeName],["legalForm","الشكل القانوني",c.legalForm],["activity","النشاط",c.activity],["commercialRegNo","رقم السجل التجاري",c.commercialRegNo],["taxCardNo","رقم البطاقة الضريبية",c.taxCardNo],["taxRegNo","رقم التسجيل الضريبي",c.taxRegNo],["vatRegNo","رقم تسجيل القيمة المضافة",c.vatRegNo],["taxOffice","مأمورية الضرائب",c.taxOffice],["phone","الهاتف",c.phone],["email","البريد الإلكتروني",c.email],["website","الموقع الإلكتروني",c.website],["addressGovernorate","المحافظة",c.addressGovernorate],["addressCity","المدينة",c.addressCity],["addressStreet","العنوان التفصيلي",c.addressStreet]] as const;
