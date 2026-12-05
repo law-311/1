@@ -1,0 +1,8 @@
+{
+  "name": "@platform/auth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { "./password": "./src/password.ts", "./permissions": "./src/permissions.ts", "./session": "./src/session.ts" },
+  "dependencies": { "argon2": "^0.44.0" }
+}
