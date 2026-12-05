@@ -17,7 +17,7 @@ export default async function InternalUsersPage({
   requirePermission(session, "settings.users.manage");
   if (!db) throw new Error("قاعدة البيانات غير متصلة");
 
-  const [userRows, roleRows, departmentRows, assignments, query] = await Promise.all([
+  const [userRows, roleRows, departmentRows, assignments, protectedAssignments, query] = await Promise.all([
     db.select({
       id: users.id, fullName: users.fullName, email: users.email, phone: users.phone,
       jobTitle: users.jobTitle, departmentId: users.departmentId, status: users.status,
@@ -29,6 +29,8 @@ export default async function InternalUsersPage({
     db.select({ id: departments.id, nameAr: departments.nameAr })
       .from(departments).where(eq(departments.isActive, true)).orderBy(asc(departments.nameAr)),
     db.select({ userId: userRoles.userId, roleId: userRoles.roleId }).from(userRoles),
+    db.select({ userId: userRoles.userId }).from(userRoles)
+      .innerJoin(roles, eq(userRoles.roleId, roles.id)).where(eq(roles.code, "super_admin")),
     searchParams,
   ]);
 
@@ -39,6 +41,7 @@ export default async function InternalUsersPage({
     userRoleMap.set(assignment.userId, set);
   }
   const departmentNames = new Map(departmentRows.map((item) => [item.id, item.nameAr]));
+  const protectedUserIds = new Set(protectedAssignments.map((item) => item.userId));
 
   return (
     <main className="min-h-screen px-4 py-8 sm:px-6">
@@ -53,7 +56,7 @@ export default async function InternalUsersPage({
         </header>
 
         {query.error && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          {query.error === "email" ? "البريد الإلكتروني مستخدم بالفعل." : query.error === "self" ? "لا يمكن تغيير صلاحيات حسابك أو إيقافه من هذه الشاشة." : query.error === "assignment" ? "القسم أو الدور المحدد غير صالح." : "راجع البيانات المطلوبة وحاول مرة أخرى."}
+          {query.error === "email" ? "البريد الإلكتروني مستخدم بالفعل." : query.error === "self" ? "لا يمكن تغيير صلاحيات حسابك أو إيقافه من هذه الشاشة." : query.error === "assignment" ? "القسم أو الدور المحدد غير صالح." : query.error === "protected" ? "حساب المدير العام محمي ولا يمكن إيقافه أو تعديل أدواره من هنا." : "راجع البيانات المطلوبة وحاول مرة أخرى."}
         </p>}
         {query.created && <p className="mt-5 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم إنشاء حساب الموظف. سلّم بيانات الدخول المؤقتة عبر قناة آمنة، وسيُطلب منه تغيير كلمة المرور عند أول دخول.</p>}
         {query.updated && <p className="mt-5 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم تحديث بيانات الحساب وصلاحياته.</p>}
@@ -103,15 +106,16 @@ export default async function InternalUsersPage({
           <h2 className="text-xl font-bold text-[var(--navy)]">حسابات الفريق</h2>
           {userRows.map((user) => {
             const selected = userRoleMap.get(user.id) ?? new Set<string>();
+            const protectedUser = protectedUserIds.has(user.id);
             return <article key={user.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
                 <div>
-                  <h3 className="font-bold text-[var(--navy)]">{user.fullName}</h3>
+                  <h3 className="font-bold text-[var(--navy)]">{user.fullName} {protectedUser && <span className="mr-2 rounded-full bg-blue-50 px-2 py-1 text-xs text-blue-700">مدير عام محمي</span>}</h3>
                   <p className="mt-1 text-sm text-slate-500" dir="ltr">{user.email}</p>
                   <p className="mt-1 text-xs text-slate-400">{user.jobTitle || "بدون مسمى وظيفي"} · {user.departmentId ? departmentNames.get(user.departmentId) ?? "قسم غير محدد" : "بدون قسم"} · {user.status === "active" ? "نشط" : user.status === "suspended" ? "موقوف" : "مؤرشف"}</p>
                   <p className="mt-1 text-xs text-slate-400">{user.mustChangePassword ? "مطالب بتغيير كلمة المرور" : "كلمة المرور محدثة"} · آخر دخول: {user.lastLoginAt?.toLocaleString("ar-EG") ?? "لم يسجل الدخول"}</p>
                 </div>
-                {user.id !== session.userId && <form action={setInternalUserStatus}>
+                {user.id !== session.userId && !protectedUser && <form action={setInternalUserStatus}>
                   <input type="hidden" name="userId" value={user.id} />
                   <input type="hidden" name="status" value={user.status === "active" ? "suspended" : "active"} />
                   <button className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">{user.status === "active" ? "إيقاف الحساب" : "تفعيل الحساب"}</button>
@@ -147,10 +151,11 @@ export default async function InternalUsersPage({
                       </label>)}
                     </div>
                   </fieldset>
-                  <button disabled={user.id === session.userId} className="rounded-lg bg-[var(--blue)] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">حفظ البيانات والأدوار</button>
+                  <button disabled={user.id === session.userId || protectedUser} className="rounded-lg bg-[var(--blue)] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">حفظ البيانات والأدوار</button>
                   {user.id === session.userId && <p className="text-xs text-slate-400">لا يمكن تعديل تعيينات الدور لحسابك من هذه الشاشة.</p>}
+                  {protectedUser && <p className="text-xs text-slate-400">حساب المدير العام محمي من التعديل.</p>}
                 </form>
-                {user.id !== session.userId && <form action={resetInternalUserPassword} className="space-y-3 rounded-xl bg-slate-50 p-4">
+                {user.id !== session.userId && !protectedUser && <form action={resetInternalUserPassword} className="space-y-3 rounded-xl bg-slate-50 p-4">
                   <input type="hidden" name="userId" value={user.id} />
                   <h4 className="text-sm font-bold text-[var(--navy)]">إعادة تعيين كلمة المرور</h4>
                   <p className="text-xs leading-5 text-slate-500">سيتم إلغاء جميع الجلسات الحالية وفرض تغيير كلمة المرور عند الدخول التالي.</p>
