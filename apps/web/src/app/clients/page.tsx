@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { and, desc, ilike, isNull, or } from "drizzle-orm";
+import { and, desc, eq, ilike, isNull, or } from "drizzle-orm";
 import { getInternalSession } from "@/lib/auth";
 import { requirePermission } from "@platform/auth/permissions";
 import { db } from "@platform/db/client";
@@ -21,7 +21,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     phone: clients.phone, createdAt: clients.createdAt,
   }).from(clients).where(and(
     isNull(clients.deletedAt),
-    status ? (await import("drizzle-orm")).eq(clients.status, status as "lead" | "active" | "suspended" | "terminated") : undefined,
+    status ? eq(clients.status, status as "lead" | "active" | "suspended" | "terminated") : undefined,
     q ? or(ilike(clients.legalNameAr, `%${q}%`), ilike(clients.tradeName, `%${q}%`), ilike(clients.code, `%${q}%`), ilike(clients.taxRegNo, `%${q}%`)) : undefined,
   )).orderBy(desc(clients.createdAt)).limit(100) : [];
 
