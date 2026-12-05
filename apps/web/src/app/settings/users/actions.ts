@@ -108,6 +108,11 @@ export async function updateInternalUser(formData: FormData) {
       .innerJoin(roles, eq(userRoles.roleId, roles.id))
       .where(and(eq(userRoles.userId, userId.data), eq(roles.code, "super_admin"))).limit(1);
     if (protectedRole) redirect("/settings/users?error=protected");
+    const [managedDepartment] = await tx.select({ id: departments.id })
+      .from(departments).where(eq(departments.managerId, userId.data)).limit(1);
+    if (managedDepartment && departmentId.data !== managedDepartment.id) {
+      redirect("/settings/organization?error=manager-reassign");
+    }
     if (departmentId.data) {
       const [department] = await tx.select({ id: departments.id })
         .from(departments).where(and(eq(departments.id, departmentId.data), eq(departments.isActive, true))).limit(1);
