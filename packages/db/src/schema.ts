@@ -282,3 +282,48 @@ export const clientRequestMessages = pgTable("client_request_messages", {
   body: text("body").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("client_request_messages_request_idx").on(t.requestId, t.createdAt)]);
+
+
+export const tasks = pgTable("tasks", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  taskNo: text("task_no").notNull().unique(),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
+  contractId: uuid("contract_id").notNull().references(() => contracts.id, { onDelete: "restrict" }),
+  contractServiceId: uuid("contract_service_id").notNull().references(() => contractServices.id, { onDelete: "restrict" }),
+  departmentId: uuid("department_id").notNull().references(() => departments.id, { onDelete: "restrict" }),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
+  reviewerId: uuid("reviewer_id").references(() => users.id, { onDelete: "set null" }),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  dueDate: date("due_date"),
+  priority: text("priority").notNull().default("normal"),
+  status: text("status").notNull().default("new"),
+  clientVisible: boolean("client_visible").notNull().default(false),
+  clientStatusLabel: text("client_status_label"),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  ...timestamps,
+}, (t) => [
+  index("tasks_client_due_idx").on(t.clientId, t.dueDate),
+  index("tasks_assignee_status_idx").on(t.assigneeId, t.status),
+  index("tasks_department_status_idx").on(t.departmentId, t.status),
+  index("tasks_contract_idx").on(t.contractId),
+]);
+
+export const taskStatusHistory = pgTable("task_status_history", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  taskId: uuid("task_id").notNull().references(() => tasks.id, { onDelete: "cascade" }),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
+  fromStatus: text("from_status"),
+  toStatus: text("to_status").notNull(),
+  note: text("note"),
+  changedBy: uuid("changed_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("task_status_history_task_idx").on(t.taskId, t.createdAt)]);
+
+export const taskDocuments = pgTable("task_documents", {
+  taskId: uuid("task_id").notNull().references(() => tasks.id, { onDelete: "cascade" }),
+  documentId: uuid("document_id").notNull().references(() => documents.id, { onDelete: "restrict" }),
+  addedBy: uuid("added_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.taskId, t.documentId] })]);
