@@ -124,14 +124,17 @@ export async function setLegalHearingVisibility(formData:FormData) {
  requirePermission(session,"portal.visibility.toggle"); if(!db) throw new Error("قاعدة البيانات غير متاحة");
  const parsed=z.object({hearingId:z.string().uuid(),visible:z.enum(["true","false"])}).safeParse(Object.fromEntries(formData.entries()));
  if(!parsed.success) redirect("/legal/cases");
+ let caseId:string|undefined;
  await withTenantScope(db,{userType:"internal"},async tx=>{
   const [h]=await tx.select().from(legalHearings).where(eq(legalHearings.id,parsed.data.hearingId)).limit(1);
   if(!h) throw new Error("الجلسة غير موجودة");
+  caseId=h.caseId;
   const visible=parsed.data.visible==="true";
   await tx.update(legalHearings).set({clientVisible:visible,updatedAt:new Date()}).where(eq(legalHearings.id,h.id));
   await tx.insert(auditLogs).values({actorType:"internal",actorId:session.userId,clientId:h.clientId,
    entityType:"legal_hearing",entityId:h.id,action:"update",before:{clientVisible:h.clientVisible},after:{clientVisible:visible}});
  });
  revalidatePath("/legal/cases"); revalidatePath("/portal/cases");
- redirect("/legal/cases/"+(await withTenantScope(db,{userType:"internal"},tx=>tx.select({caseId:legalHearings.caseId}).from(legalHearings).where(eq(legalHearings.id,parsed.data.hearingId)).limit(1)))[0]?.caseId+"?visibility=1");
+ if(!caseId) redirect("/legal/cases");
+ redirect(`/legal/cases/${caseId}?visibility=1`);
 }
