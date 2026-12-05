@@ -79,7 +79,7 @@ export async function updateClient(id: string, formData: FormData) {
   if (!before) redirect("/clients?error=not-found");
 
   const data = parsed.data;
-  await db.transaction(async (tx) => {
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
     await tx.update(clients).set({
       legalNameAr: data.legalNameAr, tradeName: data.tradeName, legalForm: data.legalForm,
       activity: optional(data.activity), commercialRegNo: optional(data.commercialRegNo),
@@ -109,9 +109,9 @@ export async function archiveClient(formData: FormData) {
   requirePermission(session, "clients.edit");
   if (!db) throw new Error("قاعدة البيانات غير متصلة");
   const id = z.string().uuid().parse(formData.get("clientId"));
-  const [before] = await db.select().from(clients).where(and(eq(clients.id, id), isNull(clients.deletedAt))).limit(1);
+  const [before] = await withTenantScope(db, { userType: "internal" }, (tx) => tx.select().from(clients).where(and(eq(clients.id, id), isNull(clients.deletedAt))).limit(1));
   if (!before) redirect("/clients?error=not-found");
-  await db.transaction(async (tx) => {
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
     await tx.update(clients).set({ deletedAt: new Date(), updatedAt: new Date() }).where(eq(clients.id, id));
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId, entityType: "client",
