@@ -366,6 +366,7 @@ export const legalHearings = pgTable("legal_hearings", {
   purpose: text("purpose").notNull(),
   outcome: text("outcome").notNull().default("scheduled"),
   nextAction: text("next_action"),
+  sourceReference: text("source_reference"),
   attendedBy: uuid("attended_by").references(() => users.id, { onDelete: "set null" }),
   notes: text("notes"),
   clientVisible: boolean("client_visible").notNull().default(false),
