@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
-export function DocumentUploadForm({ clientId, documentId }: { clientId: string; documentId?: string }) {
+export function DocumentUploadForm({ clientId, documentId, defaultTitle, defaultCategory, defaultConfidentiality }: { clientId: string; documentId?: string; defaultTitle?: string; defaultCategory?: string; defaultConfidentiality?: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -32,15 +32,15 @@ export function DocumentUploadForm({ clientId, documentId }: { clientId: string;
     <input type="hidden" name="clientId" value={clientId}/>
     {documentId && <input type="hidden" name="documentId" value={documentId}/>}
     <label className="text-sm font-semibold">عنوان المستند *
-      <input name="title" required minLength={2} maxLength={200} className="mt-2 w-full rounded-xl border border-slate-300 p-3 font-normal"/>
+      <input name="title" required minLength={2} maxLength={200} defaultValue={defaultTitle} className="mt-2 w-full rounded-xl border border-slate-300 p-3 font-normal"/>
     </label>
     <label className="text-sm font-semibold">التصنيف *
-      <select name="category" required defaultValue="general" className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 font-normal">
+      <select name="category" required defaultValue={defaultCategory || "general"} className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 font-normal">
         <option value="general">عام</option><option value="legal">قانوني</option><option value="accounting">محاسبي</option><option value="tax">ضريبي</option><option value="contracts">عقود</option><option value="identity">مستندات الشركة</option><option value="correspondence">مراسلات</option>
       </select>
     </label>
     <label className="text-sm font-semibold">درجة السرية
-      <select name="confidentiality" defaultValue="normal" className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 font-normal"><option value="normal">عادي</option><option value="restricted">مقيد — داخلي فقط</option></select>
+      <select name="confidentiality" defaultValue={defaultConfidentiality || "normal"} className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 font-normal"><option value="normal">عادي</option><option value="restricted">مقيد — داخلي فقط</option></select>
     </label>
     <label className="text-sm font-semibold">الملف *
       <input name="file" type="file" required accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,application/pdf,image/jpeg,image/png" className="mt-2 block w-full rounded-xl border border-slate-300 p-2 font-normal"/>
