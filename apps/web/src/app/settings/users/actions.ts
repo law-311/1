@@ -110,7 +110,7 @@ export async function updateInternalUser(formData: FormData) {
       if (!department) throw new Error("القسم غير صالح");
     }
     const validRoles = await tx.select({ id: roles.id })
-      .from(roles).where(and(inArray(roles.id, roleIds), eq(roles.scope, "internal")));
+      .from(roles).where(and(inArray(roles.id, roleIds), eq(roles.scope, "internal"), ne(roles.code, "super_admin")));
     if (validRoles.length !== roleIds.length) throw new Error("الدور غير صالح");
 
     const beforeRoles = await tx.select({ roleId: userRoles.roleId }).from(userRoles).where(eq(userRoles.userId, userId.data));
