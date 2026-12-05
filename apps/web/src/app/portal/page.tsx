@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db } from "@platform/db/client";
-import { clients } from "@platform/db/schema";
+import { clientUsers, clients } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { getClientSession } from "@/lib/auth";
 import { portalLogout } from "./login/actions";
@@ -20,6 +20,8 @@ export default async function PortalHomePage() {
   }).from(clients).where(eq(clients.id, session.clientId)).limit(1));
 
   if (!client) redirect("/portal/login");
+  const [account] = await withTenantScope(db, { userType: "client", clientId: session.clientId }, (tx) => tx.select({ mustChangePassword: clientUsers.mustChangePassword }).from(clientUsers).where(eq(clientUsers.id, session.userId)).limit(1));
+  if (account?.mustChangePassword) redirect("/portal/change-password");
   return (
     <main className="min-h-screen px-5 py-10">
       <div className="mx-auto max-w-5xl">
