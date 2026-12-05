@@ -8,8 +8,8 @@ import { z } from "zod";
 import { requirePermission } from "@platform/auth/permissions";
 import { db } from "@platform/db/client";
 import {
-  auditLogs, clients, contracts, contractServices, departments, services,
-  taskStatusHistory, tasks, users,
+  auditLogs, clients, contracts, contractServices, departments, documents, services,
+  taskDocuments, taskStatusHistory, tasks, users,
 } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { getInternalSession } from "@/lib/auth";
@@ -258,4 +258,38 @@ export async function setTaskPortalVisibility(formData: FormData) {
   revalidatePath(`/tasks/${parsed.data.taskId}`);
   revalidatePath("/portal");
   redirect(`/tasks/${parsed.data.taskId}?visibility=updated`);
+}
+
+
+export async function attachTaskDocument(formData: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "tasks.edit");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const parsed = z.object({ taskId: z.string().uuid(), documentId: z.string().uuid() })
+    .safeParse(Object.fromEntries(formData.entries()));
+  if (!parsed.success) redirect("/tasks?error=validation");
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const [task] = await tx.select().from(tasks).where(eq(tasks.id, parsed.data.taskId)).limit(1);
+    const [document] = await tx.select().from(documents)
+      .where(and(eq(documents.id, parsed.data.documentId), eq(documents.clientId, task?.clientId ?? ""), isNull(documents.deletedAt))).limit(1);
+    if (!task || !document) throw new Error("المستند غير موجود أو لا يخص العميل المرتبط بالمهمة");
+    const inDepartment = session.permissions.has("tasks.view_department") && session.departmentId === task.departmentId;
+    if (!session.permissions.has("tasks.view_all") && !inDepartment
+      && task.assigneeId !== session.userId && task.reviewerId !== session.userId && task.createdBy !== session.userId) {
+      throw new Error("لا يمكنك تعديل هذه المهمة");
+    }
+    const [existing] = await tx.select({ taskId: taskDocuments.taskId }).from(taskDocuments)
+      .where(and(eq(taskDocuments.taskId, task.id), eq(taskDocuments.documentId, document.id))).limit(1);
+    if (!existing) {
+      await tx.insert(taskDocuments).values({ taskId: task.id, documentId: document.id, addedBy: session.userId });
+      await tx.insert(auditLogs).values({
+        actorType: "internal", actorId: session.userId, clientId: task.clientId,
+        entityType: "task", entityId: task.id, action: "update",
+        after: { documentAttached: document.id, documentTitle: document.title },
+      });
+    }
+  });
+  revalidatePath(`/tasks/${parsed.data.taskId}`);
+  redirect(`/tasks/${parsed.data.taskId}?documents=updated`);
 }
