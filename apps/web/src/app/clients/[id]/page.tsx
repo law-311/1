@@ -6,15 +6,16 @@ import { requirePermission } from "@platform/auth/permissions";
 import { db } from "@platform/db/client";
 import { clients, contracts, auditLogs } from "@platform/db/schema";
 import { archiveClient } from "../actions";
+import { withTenantScope } from "@platform/db/tenant";
 
 const labels: Record<string,string> = { lead:"محتمل", active:"نشط", suspended:"موقوف", terminated:"منتهي" };
 export default async function ClientDetailsPage({ params, searchParams }: { params: Promise<{ id:string }>; searchParams: Promise<{ updated?:string }> }) {
   const session=await getInternalSession(); if(!session) redirect("/login"); requirePermission(session,"clients.view");
   if(!db) throw new Error("قاعدة البيانات غير متصلة");
   const {id}=await params; const query=await searchParams;
-  const [client]=await db.select().from(clients).where(and(eq(clients.id,id),isNull(clients.deletedAt))).limit(1);
+  const [client]=await withTenantScope(db,{userType:"internal"},tx=>tx.select().from(clients).where(and(eq(clients.id,id),isNull(clients.deletedAt))).limit(1));
   if(!client) notFound();
-  const relatedContracts=await db.select({id:contracts.id,contractNo:contracts.contractNo,status:contracts.status,startDate:contracts.startDate,endDate:contracts.endDate}).from(contracts).where(eq(contracts.clientId,id)).limit(20);
+  const relatedContracts=await withTenantScope(db,{userType:"internal"},tx=>tx.select({id:contracts.id,contractNo:contracts.contractNo,status:contracts.status,startDate:contracts.startDate,endDate:contracts.endDate}).from(contracts).where(eq(contracts.clientId,id)).limit(20));
   const recentAudit= session.permissions.has("audit.view") ? await db.select({action:auditLogs.action,ts:auditLogs.ts,actorName:auditLogs.actorName}).from(auditLogs).where(and(eq(auditLogs.entityType,"client"),eq(auditLogs.entityId,id))).orderBy(desc(auditLogs.ts)).limit(10) : [];
   const fields:[string,string|null|undefined][]=[["الشكل القانوني",client.legalForm],["النشاط",client.activity],["السجل التجاري",client.commercialRegNo],["البطاقة الضريبية",client.taxCardNo],["رقم التسجيل الضريبي",client.taxRegNo],["تسجيل القيمة المضافة",client.vatRegNo],["مأمورية الضرائب",client.taxOffice],["الهاتف",client.phone],["البريد الإلكتروني",client.email],["الموقع الإلكتروني",client.website],["المحافظة",client.addressGovernorate],["المدينة",client.addressCity],["العنوان",client.addressStreet]];
   return <main className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-5xl">
