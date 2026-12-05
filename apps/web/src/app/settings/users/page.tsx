@@ -56,7 +56,7 @@ export default async function InternalUsersPage({
         </header>
 
         {query.error && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          {query.error === "email" ? "البريد الإلكتروني مستخدم بالفعل." : query.error === "self" ? "لا يمكن تغيير صلاحيات حسابك أو إيقافه من هذه الشاشة." : query.error === "assignment" ? "القسم أو الدور المحدد غير صالح." : query.error === "protected" ? "حساب المدير العام محمي ولا يمكن إيقافه أو تعديل أدواره من هنا." : "راجع البيانات المطلوبة وحاول مرة أخرى."}
+          {query.error === "email" ? "البريد الإلكتروني مستخدم بالفعل." : query.error === "self" ? "لا يمكن تغيير صلاحيات حسابك أو إيقافه من هذه الشاشة." : query.error === "assignment" ? "القسم أو الدور المحدد غير صالح." : query.error === "protected" ? "حساب المدير العام محمي ولا يمكن إيقافه أو تعديل أدواره من هنا." : query.error === "department-manager" ? "عيّن مديرًا آخر للقسم قبل إيقاف حساب هذا الموظف." : "راجع البيانات المطلوبة وحاول مرة أخرى."}
         </p>}
         {query.created && <p className="mt-5 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم إنشاء حساب الموظف. سلّم بيانات الدخول المؤقتة عبر قناة آمنة، وسيُطلب منه تغيير كلمة المرور عند أول دخول.</p>}
         {query.updated && <p className="mt-5 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم تحديث بيانات الحساب وصلاحياته.</p>}
