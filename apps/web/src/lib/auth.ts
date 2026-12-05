@@ -15,7 +15,7 @@ export async function getInternalSession(): Promise<InternalSession | null> {
   if (!token) return null;
 
   const [record] = await database
-    .select({ userId: users.id, departmentId: users.departmentId })
+    .select({ userId: users.id, departmentId: users.departmentId, mustChangePassword: users.mustChangePassword })
     .from(sessions)
     .innerJoin(users, eq(sessions.userId, users.id))
     .where(and(
@@ -40,7 +40,8 @@ export async function getInternalSession(): Promise<InternalSession | null> {
     type: "internal",
     userId: record.userId,
     departmentId: record.departmentId,
-    permissions: new Set(granted.map((item) => item.code)),
+    mustChangePassword: record.mustChangePassword,
+    permissions: new Set(record.mustChangePassword ? [] : granted.map((item) => item.code)),
   };
 }
 
