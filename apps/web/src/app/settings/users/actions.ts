@@ -1,13 +1,13 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { hashPassword } from "@platform/auth/password";
 import { requirePermission } from "@platform/auth/permissions";
-import { auditLogs, departments, rolePermissions, roles, sessions, userRoles, users } from "@platform/db/schema";
+import { auditLogs, departments, roles, sessions, userRoles, users } from "@platform/db/schema";
 import { db } from "@platform/db/client";
 import { withTenantScope } from "@platform/db/tenant";
 import { getInternalSession } from "@/lib/auth";
@@ -56,7 +56,7 @@ export async function createInternalUser(formData: FormData) {
         if (!department) throw new Error("DEPARTMENT_INVALID");
       }
       const validRoles = await tx.select({ id: roles.id })
-        .from(roles).where(and(inArray(roles.id, roleIds), eq(roles.scope, "internal")));
+        .from(roles).where(and(inArray(roles.id, roleIds), eq(roles.scope, "internal"), ne(roles.code, "super_admin")));
       if (validRoles.length !== roleIds.length) throw new Error("ROLE_INVALID");
 
       await tx.insert(users).values({
