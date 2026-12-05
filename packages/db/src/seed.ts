@@ -28,6 +28,12 @@ const permissions = [
   ["settings.roles.manage", "settings", "manage", "إدارة الأدوار والصلاحيات"],
   ["audit.view", "audit", "view", "عرض سجل العمليات"],
 ];
+const serviceCatalog = [
+  ["LEGAL-CONSULT", "استشارات وخدمات قانونية", "legal", "تقديم الاستشارات والخدمات القانونية", "monthly"],
+  ["ACCOUNTING", "مسك الدفاتر وإعداد الحسابات", "accounting", "خدمات المحاسبة وإعداد التقارير المالية", "monthly"],
+  ["TAX-COMPLIANCE", "الخدمات والالتزامات الضريبية", "tax", "متابعة الالتزامات والإقرارات الضريبية", "monthly"],
+  ["CORP-SERVICES", "تأسيس وتعديلات الشركات", "legal", "إجراءات تأسيس الشركات وتعديلاتها", "one_time"],
+];
 try {
   await sql.begin(async (tx) => {
     for (const [code, name] of departments) {
@@ -45,6 +51,12 @@ try {
       for (const permission of permissionRows) {
         await tx`INSERT INTO role_permissions (role_id, permission_id) VALUES (${superAdmin.id}, ${permission.id}) ON CONFLICT DO NOTHING`;
       }
+    }
+    for (const [code, name, departmentCode, description, billingUnit] of serviceCatalog) {
+      const [department] = await tx`SELECT id FROM departments WHERE code = ${departmentCode} LIMIT 1`;
+      await tx`INSERT INTO services (code, name_ar, department_id, description, billing_unit, is_active)
+        VALUES (${code}, ${name}, ${department?.id ?? null}, ${description}, ${billingUnit}, true)
+        ON CONFLICT (code) DO NOTHING`;
     }
   });
 } finally {
