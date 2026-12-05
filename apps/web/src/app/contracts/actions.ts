@@ -74,7 +74,7 @@ export async function approveContract(formData: FormData) {
     .where(and(eq(contracts.id, id), isNull(contracts.deletedAt))).limit(1));
   if (!contract) redirect("/contracts?error=not-found");
   if (contract.status !== "draft") redirect(`/contracts/${id}?error=not-draft`);
-  await db.transaction(async (tx) => {
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
     const updated = await tx.update(contracts).set({
       status: "active", approvedBy: session.userId, approvedAt: new Date(), updatedAt: new Date(),
     }).where(and(eq(contracts.id, id), eq(contracts.status, "draft"))).returning({ id: contracts.id });
