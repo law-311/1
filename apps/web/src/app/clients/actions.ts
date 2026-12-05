@@ -9,6 +9,7 @@ import { db } from "@platform/db/client";
 import { auditLogs, clients } from "@platform/db/schema";
 import { getInternalSession } from "@/lib/auth";
 import { requirePermission } from "@platform/auth/permissions";
+import { withTenantScope } from "@platform/db/tenant";
 
 const clientInput = z.object({
   legalNameAr: z.string().trim().min(2).max(200),
@@ -44,7 +45,7 @@ export async function createClient(formData: FormData) {
   const data = parsed.data;
   const id = randomUUID();
   const code = `CL-${new Date().getFullYear()}-${id.slice(0, 8).toUpperCase()}`;
-  await db.transaction(async (tx) => {
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
     await tx.insert(clients).values({
       id, code, legalNameAr: data.legalNameAr, tradeName: data.tradeName,
       legalForm: data.legalForm, activity: optional(data.activity),
@@ -74,7 +75,7 @@ export async function updateClient(id: string, formData: FormData) {
 
   const parsed = clientInput.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) redirect(`/clients/${id}/edit?error=validation`);
-  const [before] = await db.select().from(clients).where(and(eq(clients.id, id), isNull(clients.deletedAt))).limit(1);
+  const [before] = await withTenantScope(db, { userType: "internal" }, (tx) => tx.select().from(clients).where(and(eq(clients.id, id), isNull(clients.deletedAt))).limit(1));
   if (!before) redirect("/clients?error=not-found");
 
   const data = parsed.data;
