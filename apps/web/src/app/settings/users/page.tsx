@@ -27,7 +27,7 @@ export default async function InternalUsersPage({
     db.select({ id: roles.id, code: roles.code, nameAr: roles.nameAr })
       .from(roles).where(and(eq(roles.scope, "internal"), ne(roles.code, "super_admin"))).orderBy(asc(roles.nameAr)),
     db.select({ id: departments.id, nameAr: departments.nameAr })
-      .from(departments).where(eq(departments.isActive, true)).orderBy(asc(departments.nameAr)),
+      .from(departments).orderBy(asc(departments.nameAr)),
     db.select({ userId: userRoles.userId, roleId: userRoles.roleId }).from(userRoles),
     db.select({ userId: userRoles.userId }).from(userRoles)
       .innerJoin(roles, eq(userRoles.roleId, roles.id)).where(eq(roles.code, "super_admin")),
@@ -81,7 +81,7 @@ export default async function InternalUsersPage({
             <label className="text-sm font-semibold text-slate-700">القسم
               <select name="departmentId" defaultValue="" className="mt-1 w-full rounded-xl border border-slate-300 p-3 font-normal">
                 <option value="">بدون قسم</option>
-                {departmentRows.map((department) => <option key={department.id} value={department.id}>{department.nameAr}</option>)}
+                {departmentRows.filter((department) => department.isActive).map((department) => <option key={department.id} value={department.id}>{department.nameAr}</option>)}
               </select>
             </label>
             <label className="text-sm font-semibold text-slate-700">كلمة المرور المؤقتة *
@@ -139,7 +139,7 @@ export default async function InternalUsersPage({
                   <label className="block text-xs font-semibold text-slate-600">القسم
                     <select name="departmentId" defaultValue={user.departmentId ?? ""} className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm font-normal">
                       <option value="">بدون قسم</option>
-                      {departmentRows.map((department) => <option key={department.id} value={department.id}>{department.nameAr}</option>)}
+                      {departmentRows.filter((department) => department.isActive || department.id === user.departmentId).map((department) => <option key={department.id} value={department.id}>{department.nameAr}{department.isActive ? "" : " (قسم موقوف - التعيين الحالي)"}</option>)}
                     </select>
                   </label>
                   <fieldset className="rounded-lg border border-slate-200 p-3">
