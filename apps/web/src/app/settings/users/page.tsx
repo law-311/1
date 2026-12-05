@@ -26,7 +26,7 @@ export default async function InternalUsersPage({
     }).from(users).orderBy(asc(users.fullName)),
     db.select({ id: roles.id, code: roles.code, nameAr: roles.nameAr })
       .from(roles).where(and(eq(roles.scope, "internal"), ne(roles.code, "super_admin"))).orderBy(asc(roles.nameAr)),
-    db.select({ id: departments.id, nameAr: departments.nameAr })
+    db.select({ id: departments.id, nameAr: departments.nameAr, isActive: departments.isActive })
       .from(departments).orderBy(asc(departments.nameAr)),
     db.select({ userId: userRoles.userId, roleId: userRoles.roleId }).from(userRoles),
     db.select({ userId: userRoles.userId }).from(userRoles)
