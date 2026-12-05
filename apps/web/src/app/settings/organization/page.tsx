@@ -50,7 +50,7 @@ export default async function OrganizationSettingsPage({
         </header>
 
         {query.error && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          {query.error === "department-duplicate" ? "رمز القسم مستخدم بالفعل." : query.error === "manager" ? "يجب أن يكون مدير القسم موظفًا نشطًا ومُسندًا إلى القسم نفسه." : "تعذر حفظ البيانات. راجع الحقول المطلوبة وحاول مرة أخرى."}
+          {query.error === "department-duplicate" ? "رمز القسم مستخدم بالفعل." : query.error === "manager" ? "يجب أن يكون مدير القسم موظفًا نشطًا ومُسندًا إلى القسم نفسه." : query.error === "manager-reassign" ? "يجب تعيين مدير آخر للقسم قبل نقل هذا الموظف إلى قسم مختلف." : "تعذر حفظ البيانات. راجع الحقول المطلوبة وحاول مرة أخرى."}
         </p>}
         {query.saved && <p className="mt-5 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم حفظ بيانات المؤسسة.</p>}
         {query.departmentCreated && <p className="mt-5 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم إنشاء القسم.</p>}
