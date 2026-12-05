@@ -134,6 +134,8 @@ export const clientUsers = pgTable("client_users", {
   canViewCases: boolean("can_view_cases").notNull().default(false),
   status: text("status").notNull().default("active"),
   mustChangePassword: boolean("must_change_password").notNull().default(true),
+  failedAttempts: integer("failed_attempts").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
   ...timestamps,
 }, (t) => [index("client_users_client_idx").on(t.clientId)]);
