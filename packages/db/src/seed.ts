@@ -19,6 +19,8 @@ const permissions = [
   ["clients.view", "clients", "view", "عرض العملاء"],
   ["clients.create", "clients", "create", "إنشاء عميل"],
   ["clients.edit", "clients", "edit", "تعديل بيانات العميل"],
+  ["clients.manage_accounts", "clients", "manage_accounts", "إدارة حسابات بوابة العميل"],
+  ["portal.accounts.manage", "portal", "accounts_manage", "إدارة حسابات البوابة"],
   ["contracts.view", "contracts", "view", "عرض العقود"],
   ["contracts.create", "contracts", "create", "إنشاء عقد"],
   ["contracts.approve", "contracts", "approve", "اعتماد عقد"],
