@@ -216,6 +216,7 @@ export async function transitionTask(formData: FormData) {
   revalidatePath("/tasks");
   revalidatePath(`/tasks/${taskId}`);
   revalidatePath("/portal");
+  revalidatePath("/portal/tasks");
   redirect(`/tasks/${taskId}?updated=1`);
 }
 
@@ -257,6 +258,7 @@ export async function setTaskPortalVisibility(formData: FormData) {
   revalidatePath("/tasks");
   revalidatePath(`/tasks/${parsed.data.taskId}`);
   revalidatePath("/portal");
+  revalidatePath("/portal/tasks");
   redirect(`/tasks/${parsed.data.taskId}?visibility=updated`);
 }
 
