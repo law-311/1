@@ -104,6 +104,10 @@ export async function updateInternalUser(formData: FormData) {
     const [target] = await tx.select({ id: users.id, email: users.email })
       .from(users).where(eq(users.id, userId.data)).limit(1);
     if (!target) throw new Error("المستخدم غير موجود");
+    const [protectedRole] = await tx.select({ id: roles.id }).from(userRoles)
+      .innerJoin(roles, eq(userRoles.roleId, roles.id))
+      .where(and(eq(userRoles.userId, userId.data), eq(roles.code, "super_admin"))).limit(1);
+    if (protectedRole) redirect("/settings/users?error=protected");
     if (departmentId.data) {
       const [department] = await tx.select({ id: departments.id })
         .from(departments).where(and(eq(departments.id, departmentId.data), eq(departments.isActive, true))).limit(1);
@@ -120,6 +124,9 @@ export async function updateInternalUser(formData: FormData) {
     }).where(eq(users.id, userId.data));
     await tx.delete(userRoles).where(eq(userRoles.userId, userId.data));
     await tx.insert(userRoles).values(roleIds.map((roleId) => ({ userId: userId.data, roleId })));
+    await tx.update(sessions).set({ revokedAt: new Date() }).where(and(
+      eq(sessions.userType, "internal"), eq(sessions.userId, userId.data), isNull(sessions.revokedAt),
+    ));
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId,
       entityType: "user", entityId: userId.data, action: "permission_change",
@@ -138,6 +145,11 @@ export async function setInternalUserStatus(formData: FormData) {
   const status = z.enum(["active", "suspended"]).safeParse(formData.get("status"));
   if (!userId.success || !status.success) redirect("/settings/users?error=validation");
   if (userId.data === session.userId) redirect("/settings/users?error=self");
+
+  const [protectedRole] = await database.select({ id: roles.id }).from(userRoles)
+    .innerJoin(roles, eq(userRoles.roleId, roles.id))
+    .where(and(eq(userRoles.userId, userId.data), eq(roles.code, "super_admin"))).limit(1);
+  if (protectedRole) redirect("/settings/users?error=protected");
 
   const rows = await database.update(users).set({ status: status.data, updatedAt: new Date() })
     .where(eq(users.id, userId.data)).returning({ id: users.id, email: users.email, status: users.status });
