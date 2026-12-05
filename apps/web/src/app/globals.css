@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+:root {
+  --navy: #0b2545;
+  --navy-soft: #13315c;
+  --blue: #1d6fb8;
+  --blue-bright: #2e86c1;
+  --gold: #c9a227;
+  --canvas: #f5f7fa;
+  --ink: #0f172a;
+  --muted: #5b6b7f;
+}
+
+* { box-sizing: border-box; }
+html { direction: rtl; }
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: Arial, "Noto Sans Arabic", sans-serif;
+}
+button, input { font: inherit; }
+a { color: inherit; text-decoration: none; }
