@@ -36,6 +36,7 @@ CREATE TABLE legal_hearings (
   purpose text NOT NULL CHECK (length(trim(purpose)) BETWEEN 2 AND 1000),
   outcome text NOT NULL DEFAULT 'scheduled' CHECK (outcome IN ('scheduled','adjourned','reserved','judgment','struck_out','attendance_proved','other')),
   next_action text,
+  source_reference text,
   attended_by uuid REFERENCES users(id) ON DELETE SET NULL,
   notes text,
   client_visible boolean NOT NULL DEFAULT false,
