@@ -38,7 +38,7 @@ CREATE POLICY contract_annexes_client_access ON contract_annexes
       SELECT c.id FROM contracts c
       WHERE c.client_id::text = current_setting('app.client_id', true)
         AND c.status <> 'draft'
-        AND status = 'approved'
+        AND contract_annexes.status = 'approved'
     )
   )
   WITH CHECK (false);
