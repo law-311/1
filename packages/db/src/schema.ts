@@ -327,3 +327,52 @@ export const taskDocuments = pgTable("task_documents", {
   addedBy: uuid("added_by").notNull().references(() => users.id, { onDelete: "restrict" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.taskId, t.documentId] })]);
+
+
+export const legalCases = pgTable("legal_cases", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  caseNo: text("case_no").notNull().unique(),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
+  caseType: text("case_type").notNull(),
+  court: text("court").notNull(),
+  circuit: text("circuit"),
+  caseNumber: text("case_number"),
+  caseYear: integer("case_year"),
+  subject: text("subject").notNull(),
+  parties: text("parties"),
+  status: text("status").notNull().default("open"),
+  assignedLawyerId: uuid("assigned_lawyer_id").references(() => users.id, { onDelete: "set null" }),
+  nextHearingAt: date("next_hearing_at"),
+  sourceReference: text("source_reference"),
+  clientVisible: boolean("client_visible").notNull().default(false),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  ...timestamps,
+}, (t) => [
+  index("legal_cases_client_status_idx").on(t.clientId, t.status),
+  index("legal_cases_lawyer_idx").on(t.assignedLawyerId, t.status),
+  index("legal_cases_next_hearing_idx").on(t.nextHearingAt),
+]);
+
+export const legalHearings = pgTable("legal_hearings", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  caseId: uuid("case_id").notNull().references(() => legalCases.id, { onDelete: "cascade" }),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
+  hearingDate: date("hearing_date").notNull(),
+  hearingTime: text("hearing_time"),
+  court: text("court").notNull(),
+  circuit: text("circuit"),
+  judge: text("judge"),
+  purpose: text("purpose").notNull(),
+  outcome: text("outcome").notNull().default("scheduled"),
+  nextAction: text("next_action"),
+  attendedBy: uuid("attended_by").references(() => users.id, { onDelete: "set null" }),
+  notes: text("notes"),
+  clientVisible: boolean("client_visible").notNull().default(false),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index("legal_hearings_case_date_idx").on(t.caseId, t.hearingDate),
+  index("legal_hearings_client_date_idx").on(t.clientId, t.hearingDate),
+]);
