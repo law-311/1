@@ -42,15 +42,6 @@ const transitions: Record<string, string[]> = {
   cancelled: [],
 };
 
-async function activeEmployees(ids: string[], departmentId: string) {
-  if (!db || ids.length === 0) return [];
-  return withTenantScope(db, { userType: "internal" }, (tx) =>
-    tx.select({ id: users.id, departmentId: users.departmentId })
-      .from(users)
-      .where(and(inArray(users.id, ids), eq(users.status, "active"))),
-  );
-}
-
 export async function createTask(formData: FormData) {
   const session = await getInternalSession();
   if (!session) redirect("/login");
@@ -81,7 +72,7 @@ export async function createTask(formData: FormData) {
     const [department] = await tx.select({ id: departments.id })
       .from(departments).where(and(eq(departments.id, data.departmentId), eq(departments.isActive, true))).limit(1);
     const [serviceLink] = await tx.select({
-      contractId: contracts.id, clientId: contracts.clientId, serviceDepartmentId: services.departmentId,
+      contractId: contracts.id, clientId: contracts.clientId, serviceDepartmentId: services.departmentId, startDate: contracts.startDate, endDate: contracts.endDate,
     }).from(contractServices)
       .innerJoin(contracts, eq(contractServices.contractId, contracts.id))
       .innerJoin(services, eq(contractServices.serviceId, services.id))
@@ -93,6 +84,8 @@ export async function createTask(formData: FormData) {
         isNull(contracts.deletedAt),
       )).limit(1);
     if (!client || client.status !== "active" || !department || !serviceLink) throw new Error("العميل أو القسم أو الخدمة التعاقدية غير صالحة");
+    const today = new Date().toISOString().slice(0, 10);
+    if (serviceLink.startDate > today || serviceLink.endDate < today) throw new Error("العقد المحدد ليس ساريًا في تاريخ إنشاء المهمة");
     if (serviceLink.serviceDepartmentId && serviceLink.serviceDepartmentId !== data.departmentId) {
       throw new Error("القسم المحدد لا يطابق قسم الخدمة المتعاقد عليها");
     }
@@ -138,6 +131,7 @@ export async function assignTask(formData: FormData) {
   await withTenantScope(db, { userType: "internal" }, async (tx) => {
     const [task] = await tx.select().from(tasks).where(eq(tasks.id, parsed.data.taskId)).limit(1);
     if (!task || !["new", "postponed", "needs_revision"].includes(task.status)) throw new Error("لا يمكن إسناد المهمة في حالتها الحالية");
+    if (!session.permissions.has("tasks.view_all") && task.departmentId !== session.departmentId) throw new Error("لا يمكنك إسناد مهام خارج نطاق قسمك");
     const employees = await tx.select({ id: users.id, departmentId: users.departmentId })
       .from(users).where(and(inArray(users.id, [parsed.data.assigneeId, parsed.data.reviewerId]), eq(users.status, "active")));
     if (employees.length !== 2 || employees.some((employee) => employee.departmentId !== task.departmentId)) {
@@ -187,7 +181,8 @@ export async function transitionTask(formData: FormData) {
     const [task] = await tx.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
     if (!task) throw new Error("المهمة غير موجودة");
     if (!transitions[task.status]?.includes(status)) throw new Error("انتقال الحالة المطلوب غير مسموح");
-    const canSeeAll = session.permissions.has("tasks.view_all") || session.permissions.has("tasks.view_department");
+    const inDepartment = session.permissions.has("tasks.view_department") && session.departmentId === task.departmentId;
+    const canSeeAll = session.permissions.has("tasks.view_all") || inDepartment;
     if (!canSeeAll && task.assigneeId !== session.userId && task.reviewerId !== session.userId && task.createdBy !== session.userId) {
       throw new Error("لا يمكنك تعديل مهمة غير مسندة إليك");
     }
