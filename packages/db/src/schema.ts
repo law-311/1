@@ -42,7 +42,7 @@ export const departments = pgTable("departments", {
   managerId: uuid("manager_id"),
   isActive: boolean("is_active").notNull().default(true),
   ...timestamps,
-});
+}, (t) => [index("departments_active_name_idx").on(t.isActive, t.nameAr)]);
 
 export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
