@@ -81,12 +81,13 @@ const defaultRolePermissions: Array<[string, string[]]> = [
   ["dept_manager", [
     "tasks.view_department", "tasks.create", "tasks.edit", "tasks.assign",
     "tasks.review", "tasks.approve", "tasks.deliver", "tasks.cancel",
+    "legal.cases.view", "legal.cases.create", "legal.cases.edit", "legal.cases.close", "legal.hearings.manage",
   ]],
   ["lawyer", [
     "clients.view", "contracts.view", "services.view", "legal.cases.view", "legal.cases.create",
     "legal.cases.edit", "legal.cases.close", "legal.hearings.manage", "legal.consultations.write",
     "legal.consultations.approve", "legal.claims.manage", "legal.labor.manage", "legal.library.view",
-    "legal.library.manage", "tasks.view_assigned", "tasks.edit", "visits.view", "portal.requests.view",
+    "legal.library.manage", "legal.cases.view", "legal.cases.create", "legal.cases.edit", "legal.cases.close", "legal.hearings.manage", "tasks.view_assigned", "tasks.edit", "visits.view", "portal.requests.view",
     "portal.requests.respond", "reports.view", "reports.create", "search.global",
   ]],
   ["accountant", [
