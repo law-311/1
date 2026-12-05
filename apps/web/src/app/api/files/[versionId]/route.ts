@@ -57,7 +57,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ver
   try {
     const storage = getObjectStorage();
     const safeName = record.originalName.replace(/[\\r\\n"]/g, "_");
-    const disposition = `attachment; filename="document"; filename*=UTF-8''${encodeURIComponent(safeName)}`;
+    const encodedName = encodeURIComponent(safeName).replace(/['()*!]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+    const disposition = `attachment; filename="document"; filename*=UTF-8''${encodedName}`;
     const url = await getSignedUrl(storage.client, new GetObjectCommand({
       Bucket: storage.bucket, Key: record.storageKey,
       ResponseContentType: record.mimeType,
