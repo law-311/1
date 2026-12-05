@@ -101,7 +101,7 @@ export async function updateInternalUser(formData: FormData) {
 
   const roleIds = [...new Set(roleIdsResult.data)];
   await withTenantScope(database, { userType: "internal" }, async (tx) => {
-    const [target] = await tx.select({ id: users.id, email: users.email })
+    const [target] = await tx.select({ id: users.id, email: users.email, departmentId: users.departmentId })
       .from(users).where(eq(users.id, userId.data)).limit(1);
     if (!target) throw new Error("المستخدم غير موجود");
     const [protectedRole] = await tx.select({ id: roles.id }).from(userRoles)
@@ -114,9 +114,11 @@ export async function updateInternalUser(formData: FormData) {
       redirect("/settings/organization?error=manager-reassign");
     }
     if (departmentId.data) {
-      const [department] = await tx.select({ id: departments.id })
-        .from(departments).where(and(eq(departments.id, departmentId.data), eq(departments.isActive, true))).limit(1);
-      if (!department) throw new Error("القسم غير صالح");
+      const [department] = await tx.select({ id: departments.id, isActive: departments.isActive })
+        .from(departments).where(eq(departments.id, departmentId.data)).limit(1);
+      if (!department || (!department.isActive && target.departmentId !== department.id)) {
+        throw new Error("القسم غير صالح");
+      }
     }
     const validRoles = await tx.select({ id: roles.id })
       .from(roles).where(and(inArray(roles.id, roleIds), eq(roles.scope, "internal"), ne(roles.code, "super_admin")));
