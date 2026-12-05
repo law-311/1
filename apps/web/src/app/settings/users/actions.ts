@@ -151,26 +151,36 @@ export async function setInternalUserStatus(formData: FormData) {
   if (!userId.success || !status.success) redirect("/settings/users?error=validation");
   if (userId.data === session.userId) redirect("/settings/users?error=self");
 
-  const [protectedRole] = await database.select({ id: roles.id }).from(userRoles)
-    .innerJoin(roles, eq(userRoles.roleId, roles.id))
-    .where(and(eq(userRoles.userId, userId.data), eq(roles.code, "super_admin"))).limit(1);
-  if (protectedRole) redirect("/settings/users?error=protected");
+  await withTenantScope(database, { userType: "internal" }, async (tx) => {
+    const [protectedRole] = await tx.select({ id: roles.id }).from(userRoles)
+      .innerJoin(roles, eq(userRoles.roleId, roles.id))
+      .where(and(eq(userRoles.userId, userId.data), eq(roles.code, "super_admin"))).limit(1);
+    if (protectedRole) redirect("/settings/users?error=protected");
 
-  const rows = await database.update(users).set({ status: status.data, updatedAt: new Date() })
-    .where(eq(users.id, userId.data)).returning({ id: users.id, email: users.email, status: users.status });
-  if (!rows.length) redirect("/settings/users?error=not-found");
+    if (status.data === "suspended") {
+      const [managedDepartment] = await tx.select({ id: departments.id })
+        .from(departments).where(eq(departments.managerId, userId.data)).limit(1);
+      if (managedDepartment) redirect("/settings/users?error=department-manager");
+    }
 
-  if (status.data === "suspended") {
-    await database.update(sessions).set({ revokedAt: new Date() }).where(and(
-      eq(sessions.userType, "internal"), eq(sessions.userId, userId.data), isNull(sessions.revokedAt),
-    ));
-  }
-  await database.insert(auditLogs).values({
-    actorType: "internal", actorId: session.userId,
-    entityType: "user", entityId: userId.data, action: "permission_change",
-    after: { status: status.data },
+    const rows = await tx.update(users).set({ status: status.data, updatedAt: new Date() })
+      .where(eq(users.id, userId.data)).returning({ id: users.id });
+    if (!rows.length) redirect("/settings/users?error=not-found");
+
+    if (status.data === "suspended") {
+      await tx.update(sessions).set({ revokedAt: new Date() }).where(and(
+        eq(sessions.userType, "internal"), eq(sessions.userId, userId.data), isNull(sessions.revokedAt),
+      ));
+    }
+    await tx.insert(auditLogs).values({
+      actorType: "internal", actorId: session.userId,
+      entityType: "user", entityId: userId.data, action: "permission_change",
+      after: { status: status.data },
+    });
   });
+
   revalidatePath("/settings/users");
+  revalidatePath("/settings/organization");
   redirect("/settings/users?updated=1");
 }
 
