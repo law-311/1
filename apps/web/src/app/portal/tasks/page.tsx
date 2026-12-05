@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@platform/db/client";
-import { departments, tasks } from "@platform/db/schema";
+import { clientUsers, departments, tasks } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { getClientSession } from "@/lib/auth";
 
@@ -10,6 +10,8 @@ export default async function PortalTasksPage() {
   const session=await getClientSession();
   if(!session) redirect("/portal/login");
   if(!db) redirect("/portal/login");
+  const [account]=await withTenantScope(db,{userType:"client",clientId:session.clientId},tx=>tx.select({mustChangePassword:clientUsers.mustChangePassword}).from(clientUsers).where(eq(clientUsers.id,session.userId)).limit(1));
+  if(account?.mustChangePassword) redirect("/portal/change-password");
   const rows=await withTenantScope(db,{userType:"client",clientId:session.clientId},tx=>tx.select({
     id:tasks.id,title:tasks.title,clientStatusLabel:tasks.clientStatusLabel,
     dueDate:tasks.dueDate,updatedAt:tasks.updatedAt,departmentName:departments.nameAr,
