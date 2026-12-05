@@ -46,7 +46,7 @@ export default async function TaskDetailsPage({params,searchParams}:{params:Prom
   const inDepartment=session.permissions.has("tasks.view_department")&&session.departmentId===task.departmentId;
   if(!session.permissions.has("tasks.view_all")&&!inDepartment
     &&task.assigneeId!==session.userId&&task.reviewerId!==session.userId&&task.createdBy!==session.userId) notFound();
-  const [history,reviewer,employees]=await withTenantScope(db,{userType:"internal"},async tx=>Promise.all([
+  const [history,reviewer,employees,linkedDocs,availableDocs]=await withTenantScope(db,{userType:"internal"},async tx=>Promise.all([
     tx.select({id:taskStatusHistory.id,fromStatus:taskStatusHistory.fromStatus,toStatus:taskStatusHistory.toStatus,note:taskStatusHistory.note,changedAt:taskStatusHistory.createdAt,actorName:users.fullName})
       .from(taskStatusHistory).leftJoin(users,eq(taskStatusHistory.changedBy,users.id))
       .where(eq(taskStatusHistory.taskId,id)).orderBy(asc(taskStatusHistory.createdAt)),
