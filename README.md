@@ -35,7 +35,7 @@
 - تغيير أدوار الموظف يبطل جلساته النشطة لتطبيق التغيير فورًا. حساب المدير العام محمي من الإيقاف أو تغيير الأدوار من واجهة إدارة الموظفين.
 - إجراءات الإنشاء والاعتماد تتحقق من جلسة الخادم والصلاحيات، وتكتب سجل العمليات داخل المعاملة نفسها.
 - استعلامات ومسارات الموظفين التي تتعامل مع جداول العملاء والعقود والحسابات المقيدة بـRLS تضبط سياق `internal` داخل معاملة محلية عبر `withTenantScope`؛ وتستمد البوابة نطاق العميل من جلسة الخادم.
-- تحقق GitHub Actions على commit `005225605a74f65c05a174e00a9f82fa0830c43b`: اجتازت خطوات `npm install` و`typecheck` و`lint` و`build`. كل دفعة لاحقة تحتاج تحققًا مستقلًا من تشغيل CI الخاص بها.
+- اجتاز تشغيل GitHub Actions رقم `47550612055` على commit `f1f0a16fc8a665be54a081ee5b13c7f58b3f7223` خطوات `npm ci` و`typecheck` و`lint` و`build`؛ وكان بناء Docker والتحقق النهائي من Compose قيد التنفيذ عند آخر تحديث لهذا الملف. راجع صفحة Actions للتحقق من النتيجة النهائية قبل النشر.
 - Docker Compose لتشغيل PostgreSQL 16 وMinIO محليًا، مع مخزن S3 خاص للملفات دون وصول عام.
 
 ## المتطلبات التقنية
@@ -54,6 +54,7 @@
    - `psql "$DATABASE_URL" -f packages/db/drizzle/0001_portal_login_protection.sql`
    - `psql "$DATABASE_URL" -f packages/db/drizzle/0002_document_versions_rls.sql`
    - `psql "$DATABASE_URL" -f packages/db/drizzle/0003_organization_departments_settings.sql`
+   - `psql "$DATABASE_URL" -f packages/db/drizzle/0004_department_manager_integrity.sql`
 5. نفّذ بيانات البداية: `npx tsx packages/db/src/seed.ts` (تتضمن الأقسام والأدوار وكتالوج الصلاحيات الكامل وكتالوج الخدمات؛ ويمكن إعادة تشغيلها لإضافة البيانات التأسيسية الناقصة دون تكرار).
 6. اضبط `ADMIN_NAME` و`ADMIN_EMAIL` و`ADMIN_PASSWORD` في البيئة، ثم نفّذ `npm run bootstrap:admin` مرة واحدة فقط.
 7. احذف بيانات bootstrap من البيئة بعد الإنشاء.
