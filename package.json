@@ -15,7 +15,7 @@
     "bootstrap:admin": "npx tsx packages/db/src/bootstrap-admin.ts"
   },
   "engines": {
-    "node": ">=20.11.0"
+    "node": ">=22.11.0"
   },
   "devDependencies": {
     "tsx": "^4.20.6",
