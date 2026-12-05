@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requirePermission } from "@platform/auth/permissions";
 import { db } from "@platform/db/client";
-import { auditLogs, clients, legalCases, legalHearings, users } from "@platform/db/schema";
+import { auditLogs, clients, departments, legalCases, legalHearings, users } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { getInternalSession } from "@/lib/auth";
 
@@ -39,7 +39,7 @@ export async function createLegalCase(formData:FormData) {
    const [lawyer]=await tx.select({id:users.id,departmentId:users.departmentId,status:users.status}).from(users)
     .where(eq(users.id,data.assignedLawyerId)).limit(1);
    if(!lawyer||lawyer.status!=="active") throw new Error("المحامي المحدد غير نشط");
-   const [legalDept]=await tx.select({id:(await import("@platform/db/schema")).departments.id}).from((await import("@platform/db/schema")).departments).where(eq((await import("@platform/db/schema")).departments.code,"legal")).limit(1);
+   const [legalDept]=await tx.select({id:departments.id}).from(departments).where(eq(departments.code,"legal")).limit(1);
    if(legalDept&&lawyer.departmentId!==legalDept.id) throw new Error("يجب إسناد القضية إلى موظف من القسم القانوني");
   }
   await tx.insert(legalCases).values({id,caseNo,clientId:data.clientId,caseType:data.caseType,court:data.court,
@@ -116,4 +116,22 @@ export async function setLegalCaseVisibility(formData:FormData) {
  });
  revalidatePath("/legal/cases"); revalidatePath(`/legal/cases/${parsed.data.caseId}`); revalidatePath("/portal/cases");
  redirect(`/legal/cases/${parsed.data.caseId}?visibility=1`);
+}
+
+
+export async function setLegalHearingVisibility(formData:FormData) {
+ const session=await getInternalSession(); if(!session) redirect("/login");
+ requirePermission(session,"portal.visibility.toggle"); if(!db) throw new Error("قاعدة البيانات غير متاحة");
+ const parsed=z.object({hearingId:z.string().uuid(),visible:z.enum(["true","false"])}).safeParse(Object.fromEntries(formData.entries()));
+ if(!parsed.success) redirect("/legal/cases");
+ await withTenantScope(db,{userType:"internal"},async tx=>{
+  const [h]=await tx.select().from(legalHearings).where(eq(legalHearings.id,parsed.data.hearingId)).limit(1);
+  if(!h) throw new Error("الجلسة غير موجودة");
+  const visible=parsed.data.visible==="true";
+  await tx.update(legalHearings).set({clientVisible:visible,updatedAt:new Date()}).where(eq(legalHearings.id,h.id));
+  await tx.insert(auditLogs).values({actorType:"internal",actorId:session.userId,clientId:h.clientId,
+   entityType:"legal_hearing",entityId:h.id,action:"update",before:{clientVisible:h.clientVisible},after:{clientVisible:visible}});
+ });
+ revalidatePath("/legal/cases"); revalidatePath("/portal/cases");
+ redirect("/legal/cases/"+(await withTenantScope(db,{userType:"internal"},tx=>tx.select({caseId:legalHearings.caseId}).from(legalHearings).where(eq(legalHearings.id,parsed.data.hearingId)).limit(1)))[0]?.caseId+"?visibility=1");
 }
