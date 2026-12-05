@@ -1,50 +1,102 @@
-const modules = [
-  { title: "العملاء والشركات", detail: "ملفات موحدة وبيانات الاتصال والفروع", icon: "01" },
-  { title: "العقود والخدمات", detail: "العقود والملاحق والخدمات النشطة", icon: "02" },
-  { title: "القسم القانوني", detail: "القضايا والجلسات والاستشارات", icon: "03" },
-  { title: "القسم المحاسبي", detail: "القيود والحسابات والتقارير المالية", icon: "04" },
-  { title: "القسم الضريبي", detail: "الملفات والإقرارات والالتزامات", icon: "05" },
-  { title: "المهام والزيارات", detail: "التكليفات والمراجعة والزيارات الميدانية", icon: "06" },
+import Link from "next/link";
+
+const features = [
+  { number: "01", title: "إدارة العملاء", description: "ملفات العملاء والشركات وبياناتهم ومستنداتهم." },
+  { number: "02", title: "العقود والخدمات", description: "العقود والملاحق والخدمات المرتبطة بكل عميل." },
+  { number: "03", title: "القضايا والجلسات", description: "ملفات القضايا ومواعيد الجلسات والإجراءات القانونية." },
+  { number: "04", title: "المهام وسير العمل", description: "توزيع الأعمال ومتابعة التنفيذ والمراجعة والتسليم." },
+  { number: "05", title: "بوابة العميل", description: "متابعة الأعمال والطلبات والمستندات المنشورة من المكتب." },
+  { number: "06", title: "إدارة فريق المكتب", description: "المستخدمون والأقسام والأدوار والصلاحيات." },
 ];
 
 export default function HomePage() {
   return (
-    <main className="min-h-screen">
+    <main className="min-h-screen overflow-hidden">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
-          <div className="flex items-center gap-3">
-            <div className="grid size-11 place-items-center rounded-xl bg-[var(--navy)] text-sm font-bold text-white">AH</div>
-            <div>
-              <p className="font-bold text-[var(--navy)]">منصة إدارة الخدمات المتكاملة</p>
-              <p className="text-xs text-slate-500">القانونية · المحاسبية · الضريبية</p>
-            </div>
-          </div>
-          <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">بيئة تأسيسية</span>
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-4">
+          <Link href="/" className="flex items-center gap-3" aria-label="الصفحة الرئيسية">
+            <span className="grid size-12 place-items-center rounded-2xl bg-[var(--navy)] text-lg font-extrabold text-white shadow-sm">AH</span>
+            <span>
+              <span className="block font-extrabold text-[var(--navy)]">منصة إدارة الخدمات المتكاملة</span>
+              <span className="mt-1 block text-xs text-slate-500">القانونية · المحاسبية · الضريبية</span>
+            </span>
+          </Link>
+          <nav className="flex flex-wrap items-center gap-2">
+            <Link href="/portal/login" className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-[var(--navy)] hover:border-[var(--blue)]">بوابة العميل</Link>
+            <Link href="/login" className="rounded-xl bg-[var(--navy)] px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[var(--navy-soft)]">دخول فريق المكتب</Link>
+          </nav>
         </div>
       </header>
 
-      <section className="mx-auto max-w-7xl px-5 py-12">
-        <div className="overflow-hidden rounded-3xl bg-[var(--navy)] p-8 text-white md:p-12">
-          <p className="mb-3 text-sm font-semibold text-amber-300">نظام واحد · بيانات مترابطة · صلاحيات محكمة</p>
-          <h1 className="max-w-3xl text-3xl font-bold leading-tight md:text-5xl">إدارة أعمال المكتب وعلاقات العملاء من منصة واحدة</h1>
-          <p className="mt-5 max-w-2xl text-sm leading-8 text-slate-200 md:text-base">الأساس التقني لمنظومة تشغيل داخلية وبوابة مستقلة لكل عميل، مع فصل صارم للبيانات وسجل واضح للعمليات.</p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <a href="#modules" className="rounded-xl bg-[var(--gold)] px-5 py-3 text-sm font-bold text-[var(--navy)]">استعراض وحدات المنصة</a>
-            <span className="rounded-xl border border-white/20 px-5 py-3 text-sm text-slate-100">المرحلة الثانية · تأسيس النظام</span>
+      <section className="relative">
+        <div className="absolute inset-0 bg-gradient-to-bl from-blue-50 via-white to-amber-50" />
+        <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-5 py-16 md:grid-cols-[1.15fr_.85fr] md:py-24">
+          <div>
+            <span className="inline-flex items-center gap-2 rounded-full border border-blue-100 bg-white/80 px-4 py-2 text-xs font-bold text-[var(--blue)]">
+              <span className="size-2 rounded-full bg-emerald-500" /> منصة موحدة لإدارة أعمال المكتب والعملاء
+            </span>
+            <h1 className="mt-6 max-w-3xl text-4xl font-black leading-[1.35] text-[var(--navy)] md:text-6xl">
+              كل أعمال مكتبك، <span className="text-[var(--blue)]">في مكان واحد</span>
+            </h1>
+            <p className="mt-6 max-w-2xl text-base leading-8 text-slate-600 md:text-lg">
+              بيئة عمل مترابطة لإدارة العملاء والعقود والمهام والملفات القانونية، مع بوابة إلكترونية مستقلة تتيح لكل عميل متابعة أعماله بأمان.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link href="/login" className="rounded-xl bg-[var(--navy)] px-7 py-3.5 text-sm font-bold text-white shadow-lg shadow-blue-950/10 hover:bg-[var(--navy-soft)]">الدخول إلى النظام الداخلي</Link>
+              <Link href="/portal/login" className="rounded-xl border border-slate-300 bg-white px-7 py-3.5 text-sm font-bold text-[var(--navy)] hover:border-[var(--blue)]">الدخول إلى بوابة العملاء</Link>
+            </div>
+            <p className="mt-4 text-xs leading-6 text-slate-500">الدخول يتطلب حسابًا فعّالًا صادرًا عن إدارة المكتب.</p>
+          </div>
+
+          <div className="mx-auto w-full max-w-lg">
+            <div className="rounded-[2rem] border border-white bg-white/90 p-5 shadow-2xl shadow-slate-900/10 backdrop-blur">
+              <div className="rounded-2xl bg-[var(--navy)] p-6 text-white">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold text-blue-100">مساحة العمل الرقمية</span>
+                  <span className="rounded-full border border-white/20 px-3 py-1 text-xs text-blue-100">AH</span>
+                </div>
+                <div className="mt-9">
+                  <p className="text-sm text-blue-100">إدارة مترابطة</p>
+                  <p className="mt-2 text-2xl font-extrabold">من العميل إلى إنجاز العمل</p>
+                  <p className="mt-3 text-sm leading-7 text-slate-300">ملف واحد، مهام واضحة، مستندات منظمة، ومتابعة مستمرة.</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3 p-2 pt-5">
+                <div className="rounded-xl bg-blue-50 p-4"><p className="text-xs text-slate-500">إدارة المكتب</p><p className="mt-2 font-bold text-[var(--navy)]">نظام داخلي</p></div>
+                <div className="rounded-xl bg-amber-50 p-4"><p className="text-xs text-slate-500">خدمة العملاء</p><p className="mt-2 font-bold text-[var(--navy)]">بوابة مستقلة</p></div>
+                <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-500">تنظيم العمل</p><p className="mt-2 font-bold text-[var(--navy)]">مهام ومراجعة</p></div>
+                <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-500">حوكمة البيانات</p><p className="mt-2 font-bold text-[var(--navy)]">صلاحيات وسجل</p></div>
+              </div>
+            </div>
           </div>
         </div>
+      </section>
 
-        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" id="modules">
-          {modules.map((module) => (
-            <article key={module.icon} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <span className="text-xs font-bold tracking-widest text-[var(--blue)]">{module.icon}</span>
-              <h2 className="mt-4 text-lg font-bold text-[var(--navy)]">{module.title}</h2>
-              <p className="mt-2 text-sm leading-7 text-slate-500">{module.detail}</p>
+      <section className="mx-auto max-w-7xl px-5 py-16">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-bold tracking-widest text-[var(--blue)]">WORKSPACE MODULES</p>
+            <h2 className="mt-2 text-2xl font-extrabold text-[var(--navy)] md:text-3xl">مساحات العمل داخل المنصة</h2>
+          </div>
+          <p className="max-w-xl text-sm leading-7 text-slate-500">الوحدات التالية تمثل وظائف النظام المتاحة بحسب حساب المستخدم وصلاحياته.</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {features.map((feature) => (
+            <article key={feature.number} className="rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg">
+              <span className="text-xs font-extrabold tracking-widest text-[var(--gold)]">{feature.number}</span>
+              <h3 className="mt-4 text-lg font-bold text-[var(--navy)]">{feature.title}</h3>
+              <p className="mt-2 text-sm leading-7 text-slate-500">{feature.description}</p>
             </article>
           ))}
         </div>
-        <p className="mt-8 text-center text-xs text-slate-400">هذه واجهة تأسيسية؛ لا تعرض بيانات عملاء أو معاملات وهمية.</p>
       </section>
+
+      <footer className="border-t border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-xs text-slate-500">
+          <span>منصة إدارة الخدمات المتكاملة</span>
+          <div className="flex gap-4"><Link href="/login" className="hover:text-[var(--blue)]">دخول المكتب</Link><Link href="/portal/login" className="hover:text-[var(--blue)]">بوابة العميل</Link></div>
+        </div>
+      </footer>
     </main>
   );
 }
