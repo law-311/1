@@ -1,0 +1,131 @@
+import { randomUUID } from "node:crypto";
+import { NextResponse } from "next/server";
+import { and, desc, eq, isNull } from "drizzle-orm";
+import { sql } from "drizzle-orm";
+import { PutObjectCommand } from "@aws-sdk/client-s3";
+import { db } from "@platform/db/client";
+import { auditLogs, clients, documentVersions, documents } from "@platform/db/schema";
+import { requirePermission } from "@platform/auth/permissions";
+import { getInternalSession } from "@/lib/auth";
+import { withTenantScope } from "@platform/db/tenant";
+import {
+  cleanOriginalName, getObjectStorage, makeStorageKey, MAX_DOCUMENT_BYTES,
+  sha256Hex, verifyDocumentBytes,
+} from "@/lib/document-storage";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+export async function POST(request: Request) {
+  const origin = request.headers.get("origin");
+  if (origin && new URL(origin).origin !== new URL(request.url).origin) {
+    return NextResponse.json({ error: "طلب غير مسموح" }, { status: 403 });
+  }
+  const declaredLength = Number(request.headers.get("content-length") || 0);
+  if (declaredLength > MAX_DOCUMENT_BYTES + 256 * 1024) {
+    return NextResponse.json({ error: "الحد الأقصى لحجم الملف 25 ميجابايت" }, { status: 413 });
+  }
+  const session = await getInternalSession();
+  if (!session) return NextResponse.json({ error: "يجب تسجيل الدخول" }, { status: 401 });
+  try { requirePermission(session, "docs.upload"); }
+  catch { return NextResponse.json({ error: "لا تملك صلاحية رفع المستندات" }, { status: 403 }); }
+  if (!db) return NextResponse.json({ error: "قاعدة البيانات غير متاحة" }, { status: 503 });
+
+  let form: FormData;
+  try { form = await request.formData(); }
+  catch { return NextResponse.json({ error: "تعذر قراءة الملف المرسل" }, { status: 400 }); }
+  const clientId = String(form.get("clientId") || "");
+  const title = String(form.get("title") || "").trim();
+  const category = String(form.get("category") || "").trim();
+  const confidentiality = String(form.get("confidentiality") || "normal");
+  const documentIdValue = String(form.get("documentId") || "");
+  const file = form.get("file");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(clientId)) {
+    return NextResponse.json({ error: "ملف العميل غير صحيح" }, { status: 400 });
+  }
+  if (title.length < 2 || title.length > 200 || category.length < 2 || category.length > 60) {
+    return NextResponse.json({ error: "أدخل عنوانًا وتصنيفًا صحيحين" }, { status: 400 });
+  }
+  if (confidentiality !== "normal" && confidentiality !== "restricted") {
+    return NextResponse.json({ error: "درجة السرية غير صحيحة" }, { status: 400 });
+  }
+  if (!(file instanceof File) || file.size < 1 || file.size > MAX_DOCUMENT_BYTES) {
+    return NextResponse.json({ error: "الملف فارغ أو يتجاوز 25 ميجابايت" }, { status: 400 });
+  }
+  if (documentIdValue && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(documentIdValue)) {
+    return NextResponse.json({ error: "معرّف المستند غير صحيح" }, { status: 400 });
+  }
+  const [client] = await withTenantScope(db, { userType: "internal" }, (tx) =>
+    tx.select({ id: clients.id }).from(clients).where(and(eq(clients.id, clientId), isNull(clients.deletedAt))).limit(1));
+  if (!client) return NextResponse.json({ error: "العميل غير موجود" }, { status: 404 });
+
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const originalName = cleanOriginalName(file.name);
+  const verified = await verifyDocumentBytes(bytes, originalName);
+  if (!verified) {
+    return NextResponse.json({ error: "نوع الملف غير مدعوم أو أن محتواه لا يطابق امتداده. المسموح PDF وJPG وPNG وDOCX وXLSX." }, { status: 415 });
+  }
+  const checksum = sha256Hex(bytes);
+  const storageKey = makeStorageKey(clientId, category, verified.extension);
+  let storage: ReturnType<typeof getObjectStorage>;
+  try { storage = getObjectStorage(); }
+  catch { return NextResponse.json({ error: "تخزين الملفات غير مهيأ. راجع إعدادات S3." }, { status: 503 }); }
+
+  try {
+    await storage.client.send(new PutObjectCommand({
+      Bucket: storage.bucket, Key: storageKey, Body: bytes, ContentLength: bytes.length,
+      ContentType: verified.mimeType, Metadata: { sha256: checksum },
+    }));
+  } catch {
+    return NextResponse.json({ error: "فشل حفظ الملف في مخزن المستندات" }, { status: 502 });
+  }
+
+  const documentId = documentIdValue || randomUUID();
+  const versionId = randomUUID();
+  try {
+    const result = await withTenantScope(db, { userType: "internal" }, async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${documentId}))`);
+      const [existing] = documentIdValue
+        ? await tx.select().from(documents).where(and(eq(documents.id, documentId), eq(documents.clientId, clientId), isNull(documents.deletedAt))).limit(1)
+        : [];
+      if (documentIdValue && !existing) throw new Error("DOCUMENT_NOT_FOUND");
+      const [latest] = documentIdValue
+        ? await tx.select({ versionNo: documentVersions.versionNo }).from(documentVersions)
+            .where(eq(documentVersions.documentId, documentId)).orderBy(desc(documentVersions.versionNo)).limit(1)
+        : [];
+      const versionNo = (latest?.versionNo || 0) + 1;
+      if (existing) {
+        await tx.update(documents).set({
+          title, category, visibility: "internal", confidentiality,
+          uploadedBy: session.userId, updatedAt: new Date(),
+        }).where(eq(documents.id, documentId));
+      } else {
+        await tx.insert(documents).values({
+          id: documentId, clientId, title, category, visibility: "internal",
+          confidentiality, uploadedBy: session.userId,
+        });
+      }
+      await tx.insert(documentVersions).values({
+        id: versionId, documentId, versionNo, storageKey, originalName,
+        mimeType: verified.mimeType, byteSize: bytes.length, checksum, uploadedBy: session.userId,
+      });
+      await tx.update(documents).set({ currentVersionId: versionId, updatedAt: new Date() }).where(eq(documents.id, documentId));
+      await tx.insert(auditLogs).values({
+        actorType: "internal", actorId: session.userId, clientId,
+        entityType: "document", entityId: documentId, action: existing ? "update" : "create",
+        after: { title, category, versionNo, originalName, byteSize: bytes.length, checksum, visibility: "internal", confidentiality },
+      });
+      return { documentId, versionId, versionNo };
+    });
+    return NextResponse.json({ ok: true, ...result });
+  } catch (error) {
+    try {
+      const { DeleteObjectCommand } = await import("@aws-sdk/client-s3");
+      await storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: storageKey }));
+    } catch { /* An orphaned private object can be cleaned up by storage maintenance. */ }
+    if (error instanceof Error && error.message === "DOCUMENT_NOT_FOUND") {
+      return NextResponse.json({ error: "المستند غير موجود لهذا العميل" }, { status: 404 });
+    }
+    return NextResponse.json({ error: "تعذر تسجيل المستند. لم يُنشر الملف للعميل." }, { status: 500 });
+  }
+}
