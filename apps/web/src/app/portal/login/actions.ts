@@ -23,7 +23,7 @@ export async function portalLogin(_previous: PortalLoginState, formData: FormDat
 
   // This narrowly scoped server-side lookup is required because the client ID is not known until identity is resolved.
   const user = await withTenantScope(database, { userType: "internal" }, async (tx) =>
-    tx.select().from(clientUsers).where(eq(clientUsers.username, username)).limit(1).then((rows: typeof clientUsers.$inferSelect[]) => rows[0])
+    tx.select().from(clientUsers).where(eq(clientUsers.username, username)).limit(1).then((rows) => rows[0])
   );
   if (!user || user.status !== "active") return { error: "بيانات الدخول غير صحيحة." };
 
