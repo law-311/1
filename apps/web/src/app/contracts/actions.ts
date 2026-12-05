@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@platform/db/client";
 import { auditLogs, clients, contractServices, contracts, services } from "@platform/db/schema";
@@ -21,9 +21,6 @@ const contractInput = z.object({
   currency: z.enum(["EGP", "USD", "EUR"]),
   paymentMethod: z.string().trim().max(100).optional(),
   paymentFrequency: z.string().trim().max(100).optional(),
-  serviceId: z.string().uuid(),
-  serviceFee: z.coerce.number().finite().min(0).max(999999999999),
-  serviceNote: z.string().trim().max(1000).optional(),
 }).refine((v) => v.endDate >= v.startDate, { path: ["endDate"], message: "تاريخ الانتهاء يجب ألا يسبق البداية" });
 
 export async function createContract(formData: FormData) {
@@ -32,13 +29,25 @@ export async function createContract(formData: FormData) {
   requirePermission(session, "contracts.create");
   if (!db) throw new Error("قاعدة البيانات غير متصلة");
   const parsed = contractInput.safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) redirect("/contracts/new?error=validation");
+  const serviceIds = formData.getAll("serviceId").map((value) => String(value));
+  if (!parsed.success || serviceIds.length === 0 || serviceIds.length > 50 ||
+      new Set(serviceIds).size !== serviceIds.length || serviceIds.some((id) => !z.string().uuid().safeParse(id).success)) {
+    redirect("/contracts/new?error=validation");
+  }
   const v = parsed.data;
+  const selectedServices = serviceIds.map((serviceId) => {
+    const feeValue = formData.get(`serviceFee_${serviceId}`);
+    const fee = z.coerce.number().finite().min(0).max(999999999999).safeParse(feeValue);
+    const note = z.string().trim().max(1000).safeParse(formData.get(`serviceNote_${serviceId}`) || "");
+    if (!fee.success || !note.success) return null;
+    return { serviceId, feeAmount: fee.data.toFixed(2), scopeNote: note.data || null };
+  });
+  if (selectedServices.some((service) => service === null)) redirect("/contracts/new?error=validation");
   const [client] = await withTenantScope(db, { userType: "internal" }, (tx) => tx.select({ id: clients.id, code: clients.code }).from(clients)
     .where(and(eq(clients.id, v.clientId), isNull(clients.deletedAt))).limit(1));
-  const [service] = await db.select({ id: services.id }).from(services)
-    .where(and(eq(services.id, v.serviceId), eq(services.isActive, true))).limit(1);
-  if (!client || !service) redirect("/contracts/new?error=selection");
+  const availableServices = await db.select({ id: services.id }).from(services)
+    .where(and(eq(services.isActive, true), inArray(services.id, serviceIds)));
+  if (!client || availableServices.length !== serviceIds.length) redirect("/contracts/new?error=selection");
   const id = randomUUID();
   const contractNo = `CTR-${new Date().getFullYear()}-${id.slice(0, 8).toUpperCase()}`;
   await withTenantScope(db, { userType: "internal" }, async (tx) => {
@@ -49,14 +58,14 @@ export async function createContract(formData: FormData) {
       paymentMethod: v.paymentMethod || null, paymentFrequency: v.paymentFrequency || null,
       createdBy: session.userId,
     });
-    await tx.insert(contractServices).values({
-      id: randomUUID(), contractId: id, serviceId: v.serviceId,
-      feeAmount: v.serviceFee.toFixed(2), quantity: "1", scopeNote: v.serviceNote || null,
-    });
+    await tx.insert(contractServices).values(selectedServices.map((service) => ({
+      id: randomUUID(), contractId: id, serviceId: service!.serviceId,
+      feeAmount: service!.feeAmount, quantity: "1", scopeNote: service!.scopeNote,
+    })));
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId, entityType: "contract",
       entityId: id, clientId: v.clientId, action: "create",
-      after: { contractNo, clientId: v.clientId, serviceId: v.serviceId, feesAmount: v.feesAmount, status: "draft" },
+      after: { contractNo, clientId: v.clientId, serviceIds, feesAmount: v.feesAmount, status: "draft" },
     });
   });
   revalidatePath("/contracts");
