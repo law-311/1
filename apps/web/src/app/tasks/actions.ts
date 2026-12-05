@@ -1,0 +1,265 @@
+"use server";
+
+import { randomUUID } from "node:crypto";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { requirePermission } from "@platform/auth/permissions";
+import { db } from "@platform/db/client";
+import {
+  auditLogs, clients, contracts, contractServices, departments, services,
+  taskStatusHistory, tasks, users,
+} from "@platform/db/schema";
+import { withTenantScope } from "@platform/db/tenant";
+import { getInternalSession } from "@/lib/auth";
+
+const emptyToUndefined = (value: FormDataEntryValue | null) =>
+  typeof value === "string" && value.trim() === "" ? undefined : value;
+
+const taskInput = z.object({
+  clientId: z.string().uuid(),
+  contractServiceId: z.string().uuid(),
+  departmentId: z.string().uuid(),
+  title: z.string().trim().min(2).max(200),
+  description: z.string().trim().min(2).max(10000),
+  assigneeId: z.string().uuid().optional(),
+  reviewerId: z.string().uuid().optional(),
+  dueDate: z.string().date().optional(),
+  priority: z.enum(["low", "normal", "high", "urgent"]).default("normal"),
+});
+
+const transitions: Record<string, string[]> = {
+  new: ["assigned", "cancelled"],
+  assigned: ["in_progress", "waiting_client", "postponed", "cancelled"],
+  in_progress: ["waiting_client", "review", "postponed", "cancelled"],
+  waiting_client: ["in_progress", "postponed", "cancelled"],
+  review: ["needs_revision", "approved", "cancelled"],
+  needs_revision: ["in_progress", "review", "postponed", "cancelled"],
+  approved: ["delivered"],
+  postponed: ["assigned", "in_progress", "cancelled"],
+  delivered: [],
+  cancelled: [],
+};
+
+async function activeEmployees(ids: string[], departmentId: string) {
+  if (!db || ids.length === 0) return [];
+  return withTenantScope(db, { userType: "internal" }, (tx) =>
+    tx.select({ id: users.id, departmentId: users.departmentId })
+      .from(users)
+      .where(and(inArray(users.id, ids), eq(users.status, "active"))),
+  );
+}
+
+export async function createTask(formData: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "tasks.create");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+
+  const parsed = taskInput.safeParse({
+    clientId: formData.get("clientId"),
+    contractServiceId: formData.get("contractServiceId"),
+    departmentId: formData.get("departmentId"),
+    title: formData.get("title"),
+    description: formData.get("description"),
+    assigneeId: emptyToUndefined(formData.get("assigneeId")),
+    reviewerId: emptyToUndefined(formData.get("reviewerId")),
+    dueDate: emptyToUndefined(formData.get("dueDate")),
+    priority: formData.get("priority") || "normal",
+  });
+  if (!parsed.success) redirect("/tasks?error=validation");
+  const data = parsed.data;
+  if (Boolean(data.assigneeId) !== Boolean(data.reviewerId)) redirect("/tasks?error=assignment");
+  if (data.assigneeId && data.assigneeId === data.reviewerId) redirect("/tasks?error=self-review");
+
+  const id = randomUUID();
+  const taskNo = `TSK-${new Date().getFullYear()}-${id.slice(0, 8).toUpperCase()}`;
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const [client] = await tx.select({ id: clients.id, status: clients.status })
+      .from(clients).where(and(eq(clients.id, data.clientId), isNull(clients.deletedAt))).limit(1);
+    const [department] = await tx.select({ id: departments.id })
+      .from(departments).where(and(eq(departments.id, data.departmentId), eq(departments.isActive, true))).limit(1);
+    const [serviceLink] = await tx.select({
+      contractId: contracts.id, clientId: contracts.clientId, serviceDepartmentId: services.departmentId,
+    }).from(contractServices)
+      .innerJoin(contracts, eq(contractServices.contractId, contracts.id))
+      .innerJoin(services, eq(contractServices.serviceId, services.id))
+      .where(and(
+        eq(contractServices.id, data.contractServiceId),
+        eq(contractServices.isActive, true),
+        eq(contracts.status, "active"),
+        eq(contracts.clientId, data.clientId),
+        isNull(contracts.deletedAt),
+      )).limit(1);
+    if (!client || client.status !== "active" || !department || !serviceLink) throw new Error("العميل أو القسم أو الخدمة التعاقدية غير صالحة");
+    if (serviceLink.serviceDepartmentId && serviceLink.serviceDepartmentId !== data.departmentId) {
+      throw new Error("القسم المحدد لا يطابق قسم الخدمة المتعاقد عليها");
+    }
+    if (data.assigneeId && data.reviewerId) {
+      const employees = await tx.select({ id: users.id, departmentId: users.departmentId })
+        .from(users).where(and(inArray(users.id, [data.assigneeId, data.reviewerId]), eq(users.status, "active")));
+      if (employees.length !== 2 || employees.some((employee) => employee.departmentId !== data.departmentId)) {
+        throw new Error("يجب اختيار منفذ ومراجع نشطين من القسم المحدد");
+      }
+    }
+    const status = data.assigneeId ? "assigned" : "new";
+    await tx.insert(tasks).values({
+      id, taskNo, clientId: data.clientId, contractId: serviceLink.contractId,
+      contractServiceId: data.contractServiceId, departmentId: data.departmentId,
+      title: data.title, description: data.description,
+      assigneeId: data.assigneeId ?? null, reviewerId: data.reviewerId ?? null,
+      createdBy: session.userId, dueDate: data.dueDate ?? null, priority: data.priority, status,
+    });
+    await tx.insert(taskStatusHistory).values({
+      taskId: id, clientId: data.clientId, fromStatus: null, toStatus: status,
+      note: "إنشاء المهمة", changedBy: session.userId,
+    });
+    await tx.insert(auditLogs).values({
+      actorType: "internal", actorId: session.userId, clientId: data.clientId,
+      entityType: "task", entityId: id, action: "create",
+      after: { taskNo, status, contractId: serviceLink.contractId, assigneeId: data.assigneeId ?? null, reviewerId: data.reviewerId ?? null },
+    });
+  });
+  revalidatePath("/tasks");
+  redirect("/tasks?created=1");
+}
+
+export async function assignTask(formData: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "tasks.assign");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const parsed = z.object({
+    taskId: z.string().uuid(), assigneeId: z.string().uuid(), reviewerId: z.string().uuid(),
+  }).safeParse(Object.fromEntries(formData.entries()));
+  if (!parsed.success || parsed.data.assigneeId === parsed.data.reviewerId) redirect("/tasks?error=assignment");
+
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const [task] = await tx.select().from(tasks).where(eq(tasks.id, parsed.data.taskId)).limit(1);
+    if (!task || !["new", "postponed", "needs_revision"].includes(task.status)) throw new Error("لا يمكن إسناد المهمة في حالتها الحالية");
+    const employees = await tx.select({ id: users.id, departmentId: users.departmentId })
+      .from(users).where(and(inArray(users.id, [parsed.data.assigneeId, parsed.data.reviewerId]), eq(users.status, "active")));
+    if (employees.length !== 2 || employees.some((employee) => employee.departmentId !== task.departmentId)) {
+      throw new Error("المنفذ والمراجع يجب أن يكونا موظفين نشطين من القسم نفسه");
+    }
+    await tx.update(tasks).set({
+      assigneeId: parsed.data.assigneeId, reviewerId: parsed.data.reviewerId,
+      status: "assigned", updatedAt: new Date(),
+    }).where(eq(tasks.id, task.id));
+    await tx.insert(taskStatusHistory).values({
+      taskId: task.id, clientId: task.clientId, fromStatus: task.status, toStatus: "assigned",
+      note: "إسناد المهمة وتحديد المراجع", changedBy: session.userId,
+    });
+    await tx.insert(auditLogs).values({
+      actorType: "internal", actorId: session.userId, clientId: task.clientId,
+      entityType: "task", entityId: task.id, action: "update",
+      before: { status: task.status, assigneeId: task.assigneeId, reviewerId: task.reviewerId },
+      after: { status: "assigned", assigneeId: parsed.data.assigneeId, reviewerId: parsed.data.reviewerId },
+    });
+  });
+  revalidatePath("/tasks");
+  revalidatePath(`/tasks/${parsed.data.taskId}`);
+  redirect(`/tasks/${parsed.data.taskId}?updated=1`);
+}
+
+export async function transitionTask(formData: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const parsed = z.object({
+    taskId: z.string().uuid(),
+    status: z.enum(["assigned", "in_progress", "waiting_client", "review", "needs_revision", "approved", "delivered", "postponed", "cancelled"]),
+    note: z.string().trim().max(2000).optional(),
+  }).safeParse({
+    taskId: formData.get("taskId"), status: formData.get("status"),
+    note: emptyToUndefined(formData.get("note")),
+  });
+  if (!parsed.success) redirect("/tasks?error=validation");
+  const { taskId, status, note } = parsed.data;
+  const neededPermission = status === "review" ? "tasks.review"
+    : status === "approved" ? "tasks.approve"
+    : status === "delivered" ? "tasks.deliver"
+    : status === "cancelled" ? "tasks.cancel" : "tasks.edit";
+  requirePermission(session, neededPermission);
+
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const [task] = await tx.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
+    if (!task) throw new Error("المهمة غير موجودة");
+    if (!transitions[task.status]?.includes(status)) throw new Error("انتقال الحالة المطلوب غير مسموح");
+    const canSeeAll = session.permissions.has("tasks.view_all") || session.permissions.has("tasks.view_department");
+    if (!canSeeAll && task.assigneeId !== session.userId && task.reviewerId !== session.userId && task.createdBy !== session.userId) {
+      throw new Error("لا يمكنك تعديل مهمة غير مسندة إليك");
+    }
+    if (status === "approved") {
+      const isAssignedReviewer = task.reviewerId === session.userId && task.assigneeId !== session.userId;
+      const isManagerOverride = task.assigneeId === session.userId
+        && session.permissions.has("tasks.approve_self_override")
+        && Boolean(note && note.trim().length >= 10);
+      if (!isAssignedReviewer && !isManagerOverride) {
+        throw new Error("اعتماد المهمة يتطلب مراجعًا مختلفًا عن المنفذ، أو استثناءً موثقًا من المدير العام");
+      }
+    }
+    if (status === "delivered" && task.status !== "approved") throw new Error("لا يمكن تسليم مهمة قبل اعتمادها");
+    if (status === "cancelled" && (!note || note.trim().length < 5)) throw new Error("يجب تسجيل سبب الإلغاء");
+    await tx.update(tasks).set({
+      status, completedAt: status === "delivered" ? new Date() : task.completedAt,
+      updatedAt: new Date(),
+    }).where(eq(tasks.id, taskId));
+    await tx.insert(taskStatusHistory).values({
+      taskId, clientId: task.clientId, fromStatus: task.status, toStatus: status,
+      note: note ?? null, changedBy: session.userId,
+    });
+    await tx.insert(auditLogs).values({
+      actorType: "internal", actorId: session.userId, clientId: task.clientId,
+      entityType: "task", entityId: taskId,
+      action: status === "approved" ? "approve" : status === "delivered" ? "deliver" : "update",
+      before: { status: task.status }, after: { status, note: note ?? null },
+    });
+  });
+  revalidatePath("/tasks");
+  revalidatePath(`/tasks/${taskId}`);
+  revalidatePath("/portal");
+  redirect(`/tasks/${taskId}?updated=1`);
+}
+
+export async function setTaskPortalVisibility(formData: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "portal.visibility.toggle");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const parsed = z.object({
+    taskId: z.string().uuid(),
+    visible: z.enum(["true", "false"]),
+    clientStatusLabel: z.string().trim().max(120).optional(),
+  }).safeParse({
+    taskId: formData.get("taskId"), visible: formData.get("visible"),
+    clientStatusLabel: emptyToUndefined(formData.get("clientStatusLabel")),
+  });
+  if (!parsed.success) redirect("/tasks?error=validation");
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const [task] = await tx.select().from(tasks).where(eq(tasks.id, parsed.data.taskId)).limit(1);
+    if (!task) throw new Error("المهمة غير موجودة");
+    if (parsed.data.visible === "true" && !["approved", "delivered"].includes(task.status)) {
+      throw new Error("لا يمكن إظهار المهمة للعميل قبل اعتمادها");
+    }
+    if (parsed.data.visible === "true" && !parsed.data.clientStatusLabel) {
+      throw new Error("أدخل الحالة المبسطة التي ستظهر للعميل");
+    }
+    await tx.update(tasks).set({
+      clientVisible: parsed.data.visible === "true",
+      clientStatusLabel: parsed.data.visible === "true" ? parsed.data.clientStatusLabel! : null,
+      updatedAt: new Date(),
+    }).where(eq(tasks.id, task.id));
+    await tx.insert(auditLogs).values({
+      actorType: "internal", actorId: session.userId, clientId: task.clientId,
+      entityType: "task", entityId: task.id, action: "update",
+      before: { clientVisible: task.clientVisible, clientStatusLabel: task.clientStatusLabel },
+      after: { clientVisible: parsed.data.visible === "true", clientStatusLabel: parsed.data.clientStatusLabel ?? null },
+    });
+  });
+  revalidatePath("/tasks");
+  revalidatePath(`/tasks/${parsed.data.taskId}`);
+  revalidatePath("/portal");
+  redirect(`/tasks/${parsed.data.taskId}?visibility=updated`);
+}
