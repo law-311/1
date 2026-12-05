@@ -19,7 +19,7 @@
 - وحدة المستندات: رفع ملفات PDF وJPG وPNG وDOCX وXLSX حتى 25 ميجابايت، مع فحص توقيع الملف وبنية ملفات Office المفتوحة، وتخزين خاص S3/MinIO بمفاتيح عشوائية.
 - كل رفع يُنشئ إصدارًا غير قابل للاستبدال مع SHA-256 وحجم الملف ونوعه واسم الملف الأصلي؛ رفع إصدار جديد يعيد المستند إلى الوضع الداخلي حتى إعادة اعتماده.
 - اعتماد نشر المستند للعميل وسحب النشر والأرشفة المنطقية بصلاحيات منفصلة وسجل عمليات. بوابة العميل تعرض الإصدار الحالي للمستندات المنشورة العادية فقط.
-- تنزيل المستندات عبر `/api/files/[versionId]` بعد فحص الجلسة ونطاق الشركة والصلاحيات؛ الرابط الموقّع صالح لخمس دقائق، ولا تُعرض مفاتيح التخزين أو روابط عامة.
+- تنزيل المستندات عبر `/api/files/[versionId]` بعد فحص الجلسة ونطاق الشركة والصلاحيات؛ الرابط الموقّع صالح لخمس دقائق، ولا تُعرض مفاتيح التخزين أو روابط عامة.\n- طلبات العملاء: يستطيع ممثل الشركة إنشاء طلب مصنف للقسم القانوني أو المحاسبي أو الضريبي أو العام من `/portal/requests`، ومتابعة المحادثة والردود والحالة. تصل الطلبات إلى صندوق المكتب `/requests`، حيث يرد الموظف ويحدّث الحالة مع تسجيل كل إجراء في سجل العمليات.\n- ترحيل `0006_client_requests.sql` ينشئ الطلبات ورسائل المحادثة مع سياسات RLS تفصل بيانات كل عميل عن غيره، وتمنع العميل من إنشاء رسائل باسم المكتب.
 - أضيفت سياسة RLS إلى `document_versions` بالترحيل `0002_document_versions_rls.sql`.
 - لوحة التحكم تربط وحدات العملاء والعقود والمستندات، وتعرض روابط الإعدادات وفق الصلاحيات الممنوحة لكل مستخدم.
 - إعدادات المؤسسة على `/settings/organization`: سجل مؤسسة واحد يتضمن الاسم القانوني والبيانات الضريبية والتجارية ووسائل الاتصال والعنوان وبداية السنة المالية والعملة الافتراضية والمنطقة الزمنية.
@@ -55,7 +55,7 @@
    - `psql "$DATABASE_URL" -f packages/db/drizzle/0002_document_versions_rls.sql`
    - `psql "$DATABASE_URL" -f packages/db/drizzle/0003_organization_departments_settings.sql`
    - `psql "$DATABASE_URL" -f packages/db/drizzle/0004_department_manager_integrity.sql`
-   - `psql "$DATABASE_URL" -f packages/db/drizzle/0005_contract_lifecycle.sql`
+   - `psql "$DATABASE_URL" -f packages/db/drizzle/0005_contract_lifecycle.sql`\n   - `psql "$DATABASE_URL" -f packages/db/drizzle/0006_client_requests.sql`
 5. نفّذ بيانات البداية: `npx tsx packages/db/src/seed.ts` (تتضمن الأقسام والأدوار وكتالوج الصلاحيات الكامل وكتالوج الخدمات؛ ويمكن إعادة تشغيلها لإضافة البيانات التأسيسية الناقصة دون تكرار).
 6. اضبط `ADMIN_NAME` و`ADMIN_EMAIL` و`ADMIN_PASSWORD` في البيئة، ثم نفّذ `npm run bootstrap:admin` مرة واحدة فقط.
 7. احذف بيانات bootstrap من البيئة بعد الإنشاء.
@@ -75,7 +75,7 @@
 - `/clients/[id]`: ملف العميل والعقود والعمليات.
 - `/clients/[id]/edit`: تعديل بيانات العميل.
 - `/clients/[id]/accounts`: إدارة حسابات بوابة العميل (تتطلب `clients.manage_accounts`).
-- `/documents`: سجل المستندات على مستوى المكتب.
+- `/documents`: سجل المستندات على مستوى المكتب.\n- `/requests`: صندوق طلبات العملاء والرد عليها وتحديث حالاتها (يتطلب `portal.requests.view` و`portal.requests.respond`).
 - `/clients/[id]/documents`: رفع مستندات العميل وإدارة الإصدارات والنشر والأرشفة حسب الصلاحية.
 - `/services`: كتالوج الخدمات وعرضها وإدارتها حسب الصلاحيات.
 - `/contracts`: سجل العقود.
@@ -84,7 +84,7 @@
 - `/portal/login`: دخول العميل.
 - `/portal`: بوابة العميل المرتبطة بنطاق جلسة الخادم، تعرض العقود المعتمدة وخدماتها والملاحق المعتمدة فقط ولا تعرض المسودات.
 - `/portal/change-password`: تغيير كلمة المرور الإلزامي عند أول دخول.
-- `/portal/documents`: المستندات المنشورة للعميل والتنزيل الآمن.
+- `/portal/documents`: المستندات المنشورة للعميل والتنزيل الآمن.\n- `/portal/requests`: إنشاء طلبات العميل ومتابعة المحادثات والردود.
 
 ## أوامر المشروع
 
@@ -97,7 +97,7 @@
 
 ## ما لم يكتمل بعد
 
-استعادة العملاء المؤرشفين وجهات الاتصال والفروع، نشر التقارير والمستندات وإدارة طلبات العميل وتفعيل وحدات البوابة التفصيلية، فحص البرمجيات الخبيثة للملفات المرفوعة قبل الإنتاج (التحقق الحالي من النوع والبنية وليس فحصًا بمضاد فيروسات)، دعم ZIP وDOC/XLS القديمة، معاينة المستندات داخل البوابة، الترقيم التلقائي للمعاملات والعقود والملفات وتاريخ تغييرات القسم التفصيلي، وبقية وحدات القانون والمحاسبة والضرائب والمهام والتقارير. كما أن RLS الحالية تأسيسية ويجب توسيعها ومراجعتها لكل جدول تشغيلي قبل استخدام بيانات حقيقية. لا يُعلن النظام جاهزًا للإنتاج قبل اختبارات العزل والأمان والنسخ الاحتياطي والنشر الفعلي.
+استعادة العملاء المؤرشفين وجهات الاتصال والفروع، نشر التقارير وتفعيل وحدات البوابة التفصيلية، فحص البرمجيات الخبيثة للملفات المرفوعة قبل الإنتاج (التحقق الحالي من النوع والبنية وليس فحصًا بمضاد فيروسات)، دعم ZIP وDOC/XLS القديمة، معاينة المستندات داخل البوابة، الترقيم التلقائي للمعاملات والعقود والملفات وتاريخ تغييرات القسم التفصيلي، وبقية وحدات القانون والمحاسبة والضرائب والمهام والتقارير. كما أن RLS الحالية تأسيسية ويجب توسيعها ومراجعتها لكل جدول تشغيلي قبل استخدام بيانات حقيقية. لا يُعلن النظام جاهزًا للإنتاج قبل اختبارات العزل والأمان والنسخ الاحتياطي والنشر الفعلي.
 
 ## النشر وحالة الجاهزية
 
@@ -106,7 +106,7 @@
 - جهّز ملف أسرار على خادمك فقط: `cp .env.example .env.production`، ثم غيّر كل القيم الافتراضية. استخدم `POSTGRES_PASSWORD` قويًا، و`MINIO_ROOT_USER` و`MINIO_ROOT_PASSWORD` منفصلين، وبيانات `S3_ACCESS_KEY_ID` و`S3_SECRET_ACCESS_KEY` مخصصة للتطبيق، و`SESSION_SECRET` عشوائيًا قويًا. اضبط `DATABASE_URL` على `postgres://platform:URL_ENCODED_PASSWORD@postgres:5432/platform` مع ترميز كلمة المرور في URL. لا ترفع `.env.production` إلى Git.
 - ابنِ الصورة: `docker compose --env-file .env.production -f docker-compose.production.yml build web`.
 - ابدأ خدمات البيانات: `docker compose --env-file .env.production -f docker-compose.production.yml up -d postgres minio minio-init`.
-- طبّق الترحيلات بالتتابع بعد أخذ نسخة احتياطية، من خلال أوامر مثل `docker compose --env-file .env.production -f docker-compose.production.yml exec -T postgres psql -U platform -d platform -v ON_ERROR_STOP=1 -f /migrations/0000_initial.sql`، ثم كرر الأمر للملفات `0001_portal_login_protection.sql` و`0002_document_versions_rls.sql` و`0003_organization_departments_settings.sql` و`0004_department_manager_integrity.sql` و`0005_contract_lifecycle.sql` بالترتيب. لا تعِد تشغيل ترحيل غير قابل للتكرار على قاعدة قائمة.
+- طبّق الترحيلات بالتتابع بعد أخذ نسخة احتياطية، من خلال أوامر مثل `docker compose --env-file .env.production -f docker-compose.production.yml exec -T postgres psql -U platform -d platform -v ON_ERROR_STOP=1 -f /migrations/0000_initial.sql`، ثم كرر الأمر للملفات `0001_portal_login_protection.sql` و`0002_document_versions_rls.sql` و`0003_organization_departments_settings.sql` و`0004_department_manager_integrity.sql` و`0005_contract_lifecycle.sql` و`0006_client_requests.sql` بالترتيب. لا تعِد تشغيل ترحيل غير قابل للتكرار على قاعدة قائمة.
 - نفّذ بيانات البداية مرة واحدة: `docker compose --env-file .env.production -f docker-compose.production.yml run --rm db-seed`، ثم أنشئ المدير الأول مرة واحدة: `docker compose --env-file .env.production -f docker-compose.production.yml run --rm db-bootstrap`. احذف `ADMIN_NAME` و`ADMIN_EMAIL` و`ADMIN_PASSWORD` من ملف الخادم بعد نجاح الإنشاء.
 - شغّل التطبيق: `docker compose --env-file .env.production -f docker-compose.production.yml up -d web`، وتحقق من `http://127.0.0.1:3000/api/health` ومن سجلات الحاويات. اربط reverse proxy يدعم HTTPS وحدود الطلبات والمهل قبل إتاحة الخدمة للإنترنت.
 - نجاح GitHub Actions يثبت التثبيت والفحص والبناء واختبار بناء صورة Docker فقط، ولا يثبت تشغيل التطبيق في بيئة إنتاج.
