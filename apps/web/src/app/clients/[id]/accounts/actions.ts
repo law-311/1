@@ -42,6 +42,9 @@ export async function createPortalAccount(clientId: string, formData: FormData) 
   const id = randomUUID();
   try {
     await db.transaction(async (tx) => {
+      if (value.isPrimary === "yes") {
+        await tx.update(clientUsers).set({ isPrimary: false, updatedAt: new Date() }).where(eq(clientUsers.clientId, clientId));
+      }
       await tx.insert(clientUsers).values({
         id, clientId, fullName: value.fullName, username: value.username,
         email: value.email || null, phone: value.phone || null, passwordHash,
