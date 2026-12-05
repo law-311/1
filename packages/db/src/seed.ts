@@ -77,25 +77,21 @@ const permissionDefinitions: Array<[string, string]> = [
 
 const defaultRolePermissions: Array<[string, string[]]> = [
   ["dept_manager", [
-    "clients.view", "clients.edit", "contracts.view", "contracts.edit", "contracts.approve",
-    "services.view", "tasks.view_department", "tasks.create", "tasks.edit", "tasks.assign",
-    "tasks.review", "tasks.approve", "visits.view", "visits.create", "visits.edit",
-    "visits.complete", "portal.requests.view", "portal.requests.respond", "portal.requests.close",
-    "docs.view", "docs.upload", "docs.edit", "reports.view", "reports.create",
-    "reports.review", "reports.approve", "search.global",
+    "tasks.view_department", "tasks.create", "tasks.edit", "tasks.assign",
+    "tasks.review", "tasks.approve",
   ]],
   ["lawyer", [
     "clients.view", "contracts.view", "services.view", "legal.cases.view", "legal.cases.create",
     "legal.cases.edit", "legal.cases.close", "legal.hearings.manage", "legal.consultations.write",
     "legal.consultations.approve", "legal.claims.manage", "legal.labor.manage", "legal.library.view",
     "legal.library.manage", "tasks.view_assigned", "visits.view", "portal.requests.view",
-    "portal.requests.respond", "docs.view", "docs.upload", "reports.view", "reports.create", "search.global",
+    "portal.requests.respond", "reports.view", "reports.create", "search.global",
   ]],
   ["accountant", [
     "clients.view", "clients.view_financials", "contracts.view", "services.view", "acc.coa.manage",
     "acc.entries.view", "acc.entries.create", "acc.entries.review", "acc.entries.post",
     "acc.periods.close", "acc.reports.view", "acc.inventory.manage", "acc.parties.manage",
-    "tasks.view_assigned", "visits.view", "docs.view", "docs.upload", "reports.view",
+    "tasks.view_assigned", "visits.view", "reports.view",
     "reports.create", "billing.invoices.view", "billing.invoices.create", "billing.payments.record",
     "search.global",
   ]],
