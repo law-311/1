@@ -25,7 +25,7 @@ const taskInput = z.object({
   description: z.string().trim().min(2).max(10000),
   assigneeId: z.string().uuid().optional(),
   reviewerId: z.string().uuid().optional(),
-  dueDate: z.string().date().optional(),
+  dueDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).refine((value) => !Number.isNaN(Date.parse(value))).optional(),
   priority: z.enum(["low", "normal", "high", "urgent"]).default("normal"),
 });
 
@@ -62,6 +62,7 @@ export async function createTask(formData: FormData) {
   if (!parsed.success) redirect("/tasks?error=validation");
   const data = parsed.data;
   if (Boolean(data.assigneeId) !== Boolean(data.reviewerId)) redirect("/tasks?error=assignment");
+  if (data.assigneeId) requirePermission(session, "tasks.assign");
   if (data.assigneeId && data.assigneeId === data.reviewerId) redirect("/tasks?error=self-review");
 
   const id = randomUUID();
