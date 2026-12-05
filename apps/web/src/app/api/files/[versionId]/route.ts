@@ -4,7 +4,7 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { requirePermission } from "@platform/auth/permissions";
 import { db } from "@platform/db/client";
-import { auditLogs, documentVersions, documents } from "@platform/db/schema";
+import { auditLogs, clientUsers, documentVersions, documents } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { getClientSession, getInternalSession } from "@/lib/auth";
 import { getObjectStorage, SIGNED_DOWNLOAD_SECONDS } from "@/lib/document-storage";
@@ -20,6 +20,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ver
   const internal = await getInternalSession();
   const portal = internal ? null : await getClientSession();
   if (!internal && !portal) return NextResponse.json({ error: "يجب تسجيل الدخول" }, { status: 401 });
+
+  if (portal) {
+    const [account] = await withTenantScope(db, { userType: "client", clientId: portal.clientId }, (tx) => tx.select({ mustChangePassword: clientUsers.mustChangePassword }).from(clientUsers).where(eq(clientUsers.id, portal.userId)).limit(1));
+    if (account?.mustChangePassword) return NextResponse.json({ error: "يجب تغيير كلمة المرور أولًا" }, { status: 403 });
+  }
 
   const lookup = async (scope: { userType: "internal" } | { userType: "client"; clientId: string }) =>
     withTenantScope(db!, scope, (tx) => tx.select({
