@@ -61,13 +61,14 @@ export async function getClientSession(): Promise<ClientSession | null> {
   )).limit(1);
 
   if (!record?.clientId) return null;
+  const clientId = record.clientId;
   const activeUser = await withTenantScope(database, {
-    userType: "client", clientId: record.clientId,
+    userType: "client", clientId,
   }, async (tx) => tx.select({ id: clientUsers.id })
     .from(clientUsers)
-    .where(and(eq(clientUsers.id, record.userId), eq(clientUsers.clientId, record.clientId), eq(clientUsers.status, "active")))
+    .where(and(eq(clientUsers.id, record.userId), eq(clientUsers.clientId, clientId), eq(clientUsers.status, "active")))
     .limit(1));
   if (!activeUser.length) return null;
 
-  return { type: "client", userId: record.userId, clientId: record.clientId };
+  return { type: "client", userId: record.userId, clientId };
 }
