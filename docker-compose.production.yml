@@ -87,6 +87,39 @@ services:
     networks:
       - private
 
+  db-seed:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder
+    command: ["node_modules/.bin/tsx", "packages/db/src/seed.ts"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env.production}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles: ["setup"]
+    networks:
+      - private
+
+  db-bootstrap:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder
+    command: ["node_modules/.bin/tsx", "packages/db/src/bootstrap-admin.ts"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env.production}
+      ADMIN_NAME: ${ADMIN_NAME:?Set ADMIN_NAME in .env.production}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in .env.production}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env.production}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles: ["setup"]
+    networks:
+      - private
+
 networks:
   private:
 
