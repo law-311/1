@@ -6,12 +6,13 @@ import { requirePermission } from "@platform/auth/permissions";
 import { db } from "@platform/db/client";
 import { auditLogs, clients, contractServices, contracts, services, users } from "@platform/db/schema";
 import { approveContract } from "../actions";
+import { withTenantScope } from "@platform/db/tenant";
 
 const labels:Record<string,string>={draft:"مسودة",active:"ساري",expiring:"قارب على الانتهاء",expired:"منتهي",terminated:"مُنْهى",renewed:"مُجدد"};
 export default async function ContractDetailsPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{approved?:string;error?:string}>}) {
  const session=await getInternalSession(); if(!session) redirect("/login"); requirePermission(session,"contracts.view"); if(!db) throw new Error("قاعدة البيانات غير متصلة");
  const {id}=await params; const query=await searchParams;
- const [c]=await db.select({contract:contracts,clientName:clients.legalNameAr,clientCode:clients.code,creator:users.fullName}).from(contracts).innerJoin(clients,eq(contracts.clientId,clients.id)).leftJoin(users,eq(contracts.createdBy,users.id)).where(and(eq(contracts.id,id),isNull(contracts.deletedAt))).limit(1);
+ const [c]=await withTenantScope(db,{userType:"internal"},tx=>tx.select({contract:contracts,clientName:clients.legalNameAr,clientCode:clients.code,creator:users.fullName}).from(contracts).innerJoin(clients,eq(contracts.clientId,clients.id)).leftJoin(users,eq(contracts.createdBy,users.id)).where(and(eq(contracts.id,id),isNull(contracts.deletedAt))).limit(1));
  if(!c) notFound();
  const items=await db.select({name:services.nameAr,code:services.code,fee:contractServices.feeAmount,quantity:contractServices.quantity,note:contractServices.scopeNote}).from(contractServices).innerJoin(services,eq(contractServices.serviceId,services.id)).where(eq(contractServices.contractId,id));
  const history=session.permissions.has("audit.view")?await db.select({action:auditLogs.action,ts:auditLogs.ts}).from(auditLogs).where(and(eq(auditLogs.entityType,"contract"),eq(auditLogs.entityId,id))).orderBy(desc(auditLogs.ts)).limit(10):[];
