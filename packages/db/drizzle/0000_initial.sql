@@ -145,7 +145,7 @@ CREATE INDEX audit_ts_idx ON audit_logs(ts);
 DO $$
 DECLARE table_name text;
 BEGIN
-  FOREACH table_name IN ARRAY ARRAY['clients','client_users','contracts','documents'] LOOP
+  FOREACH table_name IN ARRAY ARRAY['client_users','contracts','documents'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', table_name);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', table_name);
     EXECUTE format(
@@ -154,3 +154,9 @@ BEGIN
     );
   END LOOP;
 END $$;
+
+ALTER TABLE clients ENABLE ROW LEVEL SECURITY;
+ALTER TABLE clients FORCE ROW LEVEL SECURITY;
+CREATE POLICY clients_tenant_policy ON clients
+  USING (current_setting('app.user_type', true) = 'internal' OR id::text = current_setting('app.client_id', true))
+  WITH CHECK (current_setting('app.user_type', true) = 'internal' OR id::text = current_setting('app.client_id', true));
