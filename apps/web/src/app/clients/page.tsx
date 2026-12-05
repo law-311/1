@@ -5,6 +5,7 @@ import { getInternalSession } from "@/lib/auth";
 import { requirePermission } from "@platform/auth/permissions";
 import { db } from "@platform/db/client";
 import { clients } from "@platform/db/schema";
+import { withTenantScope } from "@platform/db/tenant";
 
 const statusLabels: Record<string, string> = { lead: "محتمل", active: "نشط", suspended: "موقوف", terminated: "منتهي" };
 
@@ -15,7 +16,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const params = await searchParams;
   const q = (params.q || "").trim().slice(0, 100);
   const status = ["lead", "active", "suspended", "terminated"].includes(params.status || "") ? params.status : undefined;
-  const rows = db ? await db.select({
+  const rows = db ? await withTenantScope(db, { userType: "internal" }, (tx) => tx.select({
     id: clients.id, code: clients.code, legalNameAr: clients.legalNameAr,
     tradeName: clients.tradeName, activity: clients.activity, status: clients.status,
     phone: clients.phone, createdAt: clients.createdAt,
@@ -23,7 +24,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     isNull(clients.deletedAt),
     status ? eq(clients.status, status as "lead" | "active" | "suspended" | "terminated") : undefined,
     q ? or(ilike(clients.legalNameAr, `%${q}%`), ilike(clients.tradeName, `%${q}%`), ilike(clients.code, `%${q}%`), ilike(clients.taxRegNo, `%${q}%`)) : undefined,
-  )).orderBy(desc(clients.createdAt)).limit(100) : [];
+  )).orderBy(desc(clients.createdAt)).limit(100)) : [];
 
   return <main className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-6xl">
     <div className="mb-6 flex flex-wrap items-center justify-between gap-4"><div><Link href="/dashboard" className="text-sm text-[var(--blue)]">لوحة التحكم</Link><h1 className="mt-2 text-3xl font-bold text-[var(--navy)]">العملاء</h1><p className="mt-2 text-sm text-slate-500">سجل الشركات والعملاء المتعاملين مع المكتب</p></div>{session.permissions.has("clients.create") && <Link href="/clients/new" className="rounded-xl bg-[var(--navy)] px-5 py-3 text-sm font-bold text-white">+ عميل جديد</Link>}</div>
