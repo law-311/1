@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound,redirect } from "next/navigation";
-import { asc,desc,eq } from "drizzle-orm";
+import { desc,eq } from "drizzle-orm";
 import { db } from "@platform/db/client";
 import { clients,legalCases,legalHearings,users } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
