@@ -41,7 +41,7 @@ export async function createPortalAccount(clientId: string, formData: FormData) 
   const passwordHash = await hashPassword(value.temporaryPassword);
   const id = randomUUID();
   try {
-    await db.transaction(async (tx) => {
+    await withTenantScope(db, { userType: "internal" }, async (tx) => {
       if (value.isPrimary === "yes") {
         await tx.update(clientUsers).set({ isPrimary: false, updatedAt: new Date() }).where(eq(clientUsers.clientId, clientId));
       }
