@@ -35,12 +35,13 @@
 
 ## التشغيل المحلي
 
-1. انسخ `.env.example` إلى `.env` واضبط `DATABASE_URL`.
-2. شغّل قاعدة البيانات: `docker compose up -d postgres`.
+1. انسخ `.env.example` إلى `.env` واضبط `DATABASE_URL` وكلمات مرور PostgreSQL وS3.
+2. شغّل قاعدة البيانات ومخزن الملفات: `docker compose up -d postgres minio minio-init`؛ تُنشأ حاوية `platform-private` الخاصة تلقائيًا.
 3. ثبّت الحزم: `npm install`.
 4. طبّق الترحيلين بالترتيب:
    - `psql "$DATABASE_URL" -f packages/db/drizzle/0000_initial.sql`
-   - `psql "$DATABASE_URL" -f packages/db/drizzle/0001_portal_login_protection.sql`\n   - `psql "$DATABASE_URL" -f packages/db/drizzle/0002_document_versions_rls.sql`
+   - `psql "$DATABASE_URL" -f packages/db/drizzle/0001_portal_login_protection.sql`
+   - `psql "$DATABASE_URL" -f packages/db/drizzle/0002_document_versions_rls.sql`
 5. نفّذ بيانات البداية: `npx tsx packages/db/src/seed.ts` (تتضمن الأقسام والأدوار والصلاحيات وكتالوج الخدمات).
 6. اضبط `ADMIN_NAME` و`ADMIN_EMAIL` و`ADMIN_PASSWORD` في البيئة، ثم نفّذ `npm run bootstrap:admin` مرة واحدة فقط.
 7. احذف بيانات bootstrap من البيئة بعد الإنشاء.
@@ -55,14 +56,15 @@
 - `/clients/new`: إنشاء عميل جديد.
 - `/clients/[id]`: ملف العميل والعقود والعمليات.
 - `/clients/[id]/edit`: تعديل بيانات العميل.
-- `/clients/[id]/accounts`: إدارة حسابات بوابة العميل (تتطلب `clients.manage_accounts`).\n- `/clients/[id]/documents`: رفع مستندات العميل وإدارة الإصدارات والنشر والأرشفة حسب الصلاحية.
+- `/clients/[id]/accounts`: إدارة حسابات بوابة العميل (تتطلب `clients.manage_accounts`).
+- `/clients/[id]/documents`: رفع مستندات العميل وإدارة الإصدارات والنشر والأرشفة حسب الصلاحية.
 - `/contracts`: سجل العقود.
 - `/contracts/new`: إنشاء عقد كمسودة.
 - `/contracts/[id]`: تفاصيل العقد واعتماده وفق الصلاحية.
 - `/portal/login`: دخول العميل.
 - `/portal`: بوابة العميل المرتبطة بنطاق جلسة الخادم، تعرض العقود المعتمدة وخدماتها فقط ولا تعرض المسودات.
 - `/portal/change-password`: تغيير كلمة المرور الإلزامي عند أول دخول.
-- `/portal/change-password`: تغيير كلمة المرور الإلزامي عند أول دخول.
+- `/portal/documents`: المستندات المنشورة للعميل والتنزيل الآمن.
 
 ## أوامر المشروع
 
@@ -85,7 +87,8 @@
 - كلمات المرور لا تُخزَّن كنص صريح، وتُعالج باستخدام Argon2id، وأسرار البيئة لا تُعرض في الواجهة.
 - الأرشفة حذف منطقي مع الاحتفاظ بالسجل وتاريخ العمليات.
 - العقد مسودة حتى الاعتماد، والاعتماد مشروط بصلاحية مستقلة وتحديث مشروط بالحالة الحالية.
-- يجب ضبط أسرار قوية، وHTTPS، ونسخ احتياطية، وتوسيع اختبارات IDOR/RLS قبل الإنتاج.\n- مخزن S3 يجب أن يبقى private؛ لا تمنح صلاحية anonymous/public، ولا تستخدم بيانات MinIO الافتراضية في بيئة إنتاج. الروابط الموقعة مؤقتة وليست بديلًا عن سياسة صلاحيات صحيحة.
+- يجب ضبط أسرار قوية، وHTTPS، ونسخ احتياطية، وتوسيع اختبارات IDOR/RLS قبل الإنتاج.
+- مخزن S3 يجب أن يبقى private؛ لا تمنح صلاحية anonymous/public، ولا تستخدم بيانات MinIO الافتراضية في بيئة إنتاج. الروابط الموقعة مؤقتة وليست بديلًا عن سياسة صلاحيات صحيحة.
 
 ## مرجع نطاق العمل
 
