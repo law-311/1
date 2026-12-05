@@ -12,7 +12,10 @@
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "bootstrap:admin": "npx tsx packages/db/src/bootstrap-admin.ts"
+    "bootstrap:admin": "npx tsx packages/db/src/bootstrap-admin.ts",
+    "db:migrate": "npx tsx packages/db/src/migrate.ts",
+    "db:seed": "npx tsx packages/db/src/seed.ts",
+    "db:bootstrap-admin": "npx tsx packages/db/src/bootstrap-admin.ts"
   },
   "engines": {
     "node": ">=22.11.0"
