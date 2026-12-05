@@ -258,3 +258,27 @@ export const auditLogs = pgTable("audit_logs", {
   userAgent: text("user_agent"),
   ts: timestamp("ts", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("audit_entity_idx").on(t.entityType, t.entityId), index("audit_client_idx").on(t.clientId), index("audit_ts_idx").on(t.ts)]);
+
+
+export const clientRequests = pgTable("client_requests", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  requestNo: text("request_no").notNull().unique(),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
+  department: text("department").notNull(),
+  status: text("status").notNull().default("new"),
+  createdByClientUserId: uuid("created_by_client_user_id").references(() => clientUsers.id, { onDelete: "set null" }),
+  assignedTo: uuid("assigned_to").references(() => users.id, { onDelete: "set null" }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  ...timestamps,
+}, (t) => [index("client_requests_client_idx").on(t.clientId, t.createdAt), index("client_requests_status_idx").on(t.status, t.createdAt)]);
+
+export const clientRequestMessages = pgTable("client_request_messages", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  requestId: uuid("request_id").notNull().references(() => clientRequests.id, { onDelete: "cascade" }),
+  authorType: text("author_type").notNull(),
+  authorId: uuid("author_id"),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("client_request_messages_request_idx").on(t.requestId, t.createdAt)]);
