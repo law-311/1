@@ -25,7 +25,7 @@ const taskInput = z.object({
   description: z.string().trim().min(2).max(10000),
   assigneeId: z.string().uuid().optional(),
   reviewerId: z.string().uuid().optional(),
-  dueDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).refine((value) => { const date = new Date(`${value}T00:00:00Z`); return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value; }).optional(),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => { const date = new Date(`${value}T00:00:00Z`); return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value; }).optional(),
   priority: z.enum(["low", "normal", "high", "urgent"]).default("normal"),
 });
 
