@@ -12,7 +12,7 @@ export default async function ClientAccountsPage({params,searchParams}:{params:P
  const session=await getInternalSession(); if(!session) redirect("/login"); requirePermission(session,"clients.manage_accounts");
  if(!db) throw new Error("قاعدة البيانات غير متصلة");
  const {id}=await params; const query=await searchParams;
- const [client]=await db.select({id:clients.id,code:clients.code,name:clients.legalNameAr}).from(clients).where(and(eq(clients.id,id),isNull(clients.deletedAt))).limit(1);
+ const [client]=await withTenantScope(db,{userType:"internal"},tx=>tx.select({id:clients.id,code:clients.code,name:clients.legalNameAr}).from(clients).where(and(eq(clients.id,id),isNull(clients.deletedAt))).limit(1));
  if(!client) notFound();
  const accounts=await withTenantScope(db,{userType:"internal"},(tx)=>tx.select({
   id:clientUsers.id,fullName:clientUsers.fullName,username:clientUsers.username,email:clientUsers.email,
