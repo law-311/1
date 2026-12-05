@@ -39,6 +39,13 @@ try {
     for (const [code, module, action, name] of permissions) {
       await tx`INSERT INTO permissions (code, module, action, name_ar) VALUES (${code}, ${module}, ${action}, ${name}) ON CONFLICT (code) DO NOTHING`;
     }
+    const [superAdmin] = await tx`SELECT id FROM roles WHERE code = 'super_admin' LIMIT 1`;
+    const permissionRows = await tx`SELECT id FROM permissions`;
+    if (superAdmin) {
+      for (const permission of permissionRows) {
+        await tx`INSERT INTO role_permissions (role_id, permission_id) VALUES (${superAdmin.id}, ${permission.id}) ON CONFLICT DO NOTHING`;
+      }
+    }
   });
 } finally {
   await sql.end();
