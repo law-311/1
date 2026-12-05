@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: write
+
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -15,13 +18,6 @@ jobs:
         with:
           node-version: 24
       - run: npm install
-      - name: Preserve generated npm lockfile for repository pinning
-        uses: actions/upload-artifact@v4
-        with:
-          name: npm-lockfile
-          path: package-lock.json
-          if-no-files-found: error
-          retention-days: 1
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run build
@@ -29,3 +25,12 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/platform
       - name: Build production container
         run: docker build --file Dockerfile --tag integrated-services-platform:ci .
+      - name: Commit the generated lockfile once
+        if: github.ref == 'refs/heads/main'
+        run: |
+          if git ls-files --error-unmatch package-lock.json >/dev/null 2>&1; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add package-lock.json
+          git commit -m 'build: add npm dependency lockfile'
+          git push origin HEAD:main
