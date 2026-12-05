@@ -16,6 +16,24 @@ import {
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
+async function readBoundedBody(request: Request, limit: number): Promise<Buffer> {
+  const reader = request.body?.getReader();
+  if (!reader) return Buffer.alloc(0);
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const part = await reader.read();
+    if (part.done) break;
+    total += part.value.byteLength;
+    if (total > limit) {
+      await reader.cancel();
+      throw new Error("BODY_TOO_LARGE");
+    }
+    chunks.push(part.value);
+  }
+  return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)));
+}
+
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
   if (origin && new URL(origin).origin !== new URL(request.url).origin) {
@@ -32,8 +50,16 @@ export async function POST(request: Request) {
   if (!db) return NextResponse.json({ error: "قاعدة البيانات غير متاحة" }, { status: 503 });
 
   let form: FormData;
-  try { form = await request.formData(); }
-  catch { return NextResponse.json({ error: "تعذر قراءة الملف المرسل" }, { status: 400 }); }
+  try {
+    const body = await readBoundedBody(request, MAX_DOCUMENT_BYTES + 256 * 1024);
+    const boundedRequest = new Request(request.url, { method: "POST", headers: request.headers, body: new Uint8Array(body) });
+    form = await boundedRequest.formData();
+  } catch (error) {
+    if (error instanceof Error && error.message === "BODY_TOO_LARGE") {
+      return NextResponse.json({ error: "الحد الأقصى لحجم الطلب 25 ميجابايت" }, { status: 413 });
+    }
+    return NextResponse.json({ error: "تعذر قراءة الملف المرسل" }, { status: 400 });
+  }
   const clientId = String(form.get("clientId") || "");
   const title = String(form.get("title") || "").trim();
   const category = String(form.get("category") || "").trim();
