@@ -156,6 +156,7 @@ export const contracts = pgTable("contracts", {
   id: uuid("id").defaultRandom().primaryKey(),
   contractNo: text("contract_no").notNull().unique(),
   clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
+  parentContractId: uuid("parent_contract_id"),
   startDate: date("start_date").notNull(),
   endDate: date("end_date").notNull(),
   status: contractStatus("status").notNull().default("draft"),
@@ -172,9 +173,25 @@ export const contracts = pgTable("contracts", {
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   approvedBy: uuid("approved_by").references(() => users.id, { onDelete: "set null" }),
   approvedAt: timestamp("approved_at", { withTimezone: true }),
+  terminatedAt: timestamp("terminated_at", { withTimezone: true }),
+  terminatedBy: uuid("terminated_by").references(() => users.id, { onDelete: "set null" }),
+  terminationReason: text("termination_reason"),
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
   ...timestamps,
-}, (t) => [index("contracts_client_idx").on(t.clientId), index("contracts_status_idx").on(t.status)]);
+}, (t) => [index("contracts_client_idx").on(t.clientId), index("contracts_status_idx").on(t.status), index("contracts_parent_contract_idx").on(t.parentContractId)]);
+
+export const contractAnnexes = pgTable("contract_annexes", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  annexNo: text("annex_no").notNull().unique(),
+  contractId: uuid("contract_id").notNull().references(() => contracts.id, { onDelete: "restrict" }),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  status: text("status").notNull().default("draft"),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  approvedBy: uuid("approved_by").references(() => users.id, { onDelete: "set null" }),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  ...timestamps,
+}, (t) => [index("contract_annexes_contract_idx").on(t.contractId, t.createdAt)]);
 
 export const contractServices = pgTable("contract_services", {
   id: uuid("id").defaultRandom().primaryKey(),
