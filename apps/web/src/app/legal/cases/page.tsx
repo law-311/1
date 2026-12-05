@@ -1,0 +1,44 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { and, desc, eq, isNull } from "drizzle-orm";
+import { db } from "@platform/db/client";
+import { clients, legalCases, users } from "@platform/db/schema";
+import { withTenantScope } from "@platform/db/tenant";
+import { getInternalSession } from "@/lib/auth";
+import { createLegalCase } from "./actions";
+
+const statusLabels:Record<string,string>={open:"منظورة",suspended:"موقوفة",reserved:"محجوزة للحكم",judgment_issued:"صدر فيها حكم",closed:"مغلقة"};
+export default async function LegalCasesPage({searchParams}:{searchParams:Promise<{created?:string;error?:string}>}) {
+ const session=await getInternalSession(); if(!session) redirect("/login");
+ if(!session.permissions.has("legal.cases.view")&&!session.permissions.has("legal.cases.create")) redirect("/dashboard");
+ if(!db) throw new Error("قاعدة البيانات غير متاحة");
+ const query=await searchParams;
+ const [rows,clientRows,lawyers]=await withTenantScope(db,{userType:"internal"},tx=>Promise.all([
+  tx.select({id:legalCases.id,caseNo:legalCases.caseNo,caseType:legalCases.caseType,court:legalCases.court,subject:legalCases.subject,status:legalCases.status,nextHearingAt:legalCases.nextHearingAt,clientName:clients.tradeName,lawyerName:users.fullName})
+   .from(legalCases).innerJoin(clients,eq(legalCases.clientId,clients.id)).leftJoin(users,eq(legalCases.assignedLawyerId,users.id))
+   .orderBy(desc(legalCases.createdAt)).limit(300),
+  tx.select({id:clients.id,name:clients.tradeName}).from(clients).where(and(eq(clients.status,"active"),isNull(clients.deletedAt))).orderBy(clients.tradeName).limit(500),
+  tx.select({id:users.id,name:users.fullName}).from(users).where(and(eq(users.status,"active"),eq(users.departmentId,(tx.select({id:users.departmentId}).from(users).where(eq(users.id,session.userId)).limit(1) as never)))).orderBy(users.fullName).limit(200),
+ ]));
+ return <main className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-7xl">
+ <Link href="/dashboard" className="text-sm text-[var(--blue)]">← لوحة التحكم</Link>
+ <header className="mt-4"><p className="text-sm text-slate-500">القسم القانوني</p><h1 className="mt-1 text-3xl font-bold text-[var(--navy)]">القضايا والجلسات</h1><p className="mt-2 text-sm text-slate-500">ملفات القضايا، المحاكم والدوائر، المحامي المسؤول، ومواعيد الجلسات القادمة.</p></header>
+ {query.created&&<p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم تسجيل القضية بنجاح.</p>}
+ {query.error&&<p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">تعذر حفظ البيانات. راجع الحقول المطلوبة.</p>}
+ {session.permissions.has("legal.cases.create")&&<section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-bold text-[var(--navy)]">فتح ملف قضية</h2>
+ <form action={createLegalCase} className="mt-4 grid gap-3 md:grid-cols-2">
+ <label className="grid gap-1 text-sm">العميل<select name="clientId" required className="rounded-lg border border-slate-300 bg-white p-2.5"><option value="">اختر العميل</option>{clientRows.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+ <label className="grid gap-1 text-sm">نوع القضية<input name="caseType" required minLength={2} maxLength={80} placeholder="مدني، تجاري، عمالي..." className="rounded-lg border border-slate-300 p-2.5"/></label>
+ <label className="grid gap-1 text-sm">المحكمة<input name="court" required maxLength={180} className="rounded-lg border border-slate-300 p-2.5"/></label>
+ <label className="grid gap-1 text-sm">الدائرة<input name="circuit" maxLength={180} className="rounded-lg border border-slate-300 p-2.5"/></label>
+ <label className="grid gap-1 text-sm">رقم القضية<input name="caseNumber" maxLength={80} className="rounded-lg border border-slate-300 p-2.5"/></label>
+ <label className="grid gap-1 text-sm">السنة<input name="caseYear" type="number" min="1900" max="2200" className="rounded-lg border border-slate-300 p-2.5"/></label>
+ <label className="grid gap-1 text-sm md:col-span-2">موضوع القضية<input name="subject" required minLength={3} maxLength={5000} className="rounded-lg border border-slate-300 p-2.5"/></label>
+ <label className="grid gap-1 text-sm md:col-span-2">الخصوم وصفاتهم<textarea name="parties" rows={2} maxLength={5000} className="rounded-lg border border-slate-300 p-2.5"/></label>
+ <label className="grid gap-1 text-sm md:col-span-2">مرجع المصدر (رقم/رابط ملف أو مستند)<input name="sourceReference" maxLength={2000} className="rounded-lg border border-slate-300 p-2.5"/></label>
+ <div className="md:col-span-2"><button className="rounded-xl bg-[var(--navy)] px-5 py-3 text-sm font-bold text-white">إنشاء ملف القضية</button></div>
+ </form></section>}
+ <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white"><div className="border-b border-slate-100 p-4 font-semibold text-[var(--navy)]">{rows.length} قضية</div>
+ {rows.length===0?<p className="p-10 text-center text-sm text-slate-500">لا توجد قضايا مسجلة بعد.</p>:<div className="overflow-x-auto"><table className="w-full min-w-[900px] text-right text-sm"><thead className="bg-slate-50 text-slate-500"><tr><th className="p-4">رقم الملف</th><th className="p-4">العميل</th><th className="p-4">النوع والمحكمة</th><th className="p-4">الموضوع</th><th className="p-4">المحامي</th><th className="p-4">الجلسة القادمة</th><th className="p-4">الحالة</th></tr></thead><tbody>{rows.map(c=><tr key={c.id} className="border-t border-slate-100"><td className="p-4 font-mono text-xs"><Link className="text-[var(--blue)]" href={`/legal/cases/${c.id}`}>{c.caseNo}</Link></td><td className="p-4">{c.clientName}</td><td className="p-4">{c.caseType}<br/><span className="text-xs text-slate-500">{c.court}</span></td><td className="p-4 max-w-sm">{c.subject}</td><td className="p-4">{c.lawyerName||"غير محدد"}</td><td className="p-4">{c.nextHearingAt||"—"}</td><td className="p-4">{statusLabels[c.status]||c.status}</td></tr>)}</tbody></table></div>}</section>
+ </div></main>;
+}
