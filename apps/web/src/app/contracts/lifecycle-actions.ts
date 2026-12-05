@@ -55,10 +55,10 @@ export async function approveContractAnnex(formData: FormData) {
   const { session, database } = await authorize("contracts.approve");
   const id = contractIdSchema.parse(formData.get("annexId"));
   const [annex] = await withTenantScope(database, { userType: "internal" }, (tx) =>
-    tx.select({ annex: contractAnnexes, clientId: contracts.clientId })
+    tx.select({ annex: contractAnnexes, clientId: contracts.clientId, contractStatus: contracts.status })
       .from(contractAnnexes).innerJoin(contracts, eq(contractAnnexes.contractId, contracts.id))
       .where(eq(contractAnnexes.id, id)).limit(1));
-  if (!annex || annex.annex.status !== "draft") redirect("/contracts?error=annex-not-draft");
+  if (!annex || annex.annex.status !== "draft" || !["active", "expiring"].includes(annex.contractStatus)) redirect("/contracts?error=annex-not-draft");
   await withTenantScope(database, { userType: "internal" }, async (tx) => {
     const rows = await tx.update(contractAnnexes).set({
       status: "approved", approvedBy: session.userId, approvedAt: new Date(), updatedAt: new Date(),
@@ -81,7 +81,7 @@ export async function renewContract(formData: FormData) {
     startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   }).safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success || parsed.data.endDate < parsed.data.startDate) redirect("/contracts?error=validation");
+  if (!parsed.success || parsed.data.endDate <= parsed.data.startDate) redirect("/contracts?error=validation");
   const [source] = await withTenantScope(database, { userType: "internal" }, (tx) =>
     tx.select().from(contracts).where(and(eq(contracts.id, parsed.data.contractId), isNull(contracts.deletedAt))).limit(1));
   if (!source || !["active", "expiring", "expired"].includes(source.status)) redirect("/contracts?error=not-renewable");
