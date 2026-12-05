@@ -2,7 +2,7 @@ FROM node:24-bookworm-slim AS builder
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY . .
-RUN npm install
+RUN npm ci
 RUN npm run build --workspace @platform/web
 
 FROM node:24-bookworm-slim AS runner
