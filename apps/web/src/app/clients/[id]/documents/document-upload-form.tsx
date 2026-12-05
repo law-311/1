@@ -9,17 +9,18 @@ export function DocumentUploadForm({ clientId, documentId }: { clientId: string;
   const [message, setMessage] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch("/api/documents", { method: "POST", body: new FormData(event.currentTarget) });
+      const response = await fetch("/api/documents", { method: "POST", body: new FormData(form) });
       const result = await response.json() as { ok?: boolean; error?: string; versionNo?: number };
       if (!response.ok || !result.ok) {
         setMessage(result.error || "تعذر رفع المستند.");
         return;
       }
       setMessage(`تم رفع المستند بنجاح — الإصدار رقم ${result.versionNo}. المستند داخلي حتى يعتمد المكتب نشره.`);
-      event.currentTarget.reset();
+      form.reset();
       router.refresh();
     } catch {
       setMessage("تعذر الاتصال بالخادم. حاول مرة أخرى.");
