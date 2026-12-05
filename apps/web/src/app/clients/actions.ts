@@ -27,6 +27,7 @@ const clientInput = z.object({
   taxOffice: z.string().trim().max(150).optional(),
   taxCardNo: z.string().trim().max(80).optional(),
   internalNotes: z.string().trim().max(5000).optional(),
+  status: z.enum(["lead", "active", "suspended", "terminated"]).optional(),
 });
 
 const optional = (value?: string) => value || null;
@@ -86,13 +87,14 @@ export async function updateClient(id: string, formData: FormData) {
       phone: optional(data.phone), email: optional(data.email), website: optional(data.website),
       addressGovernorate: optional(data.addressGovernorate), addressCity: optional(data.addressCity),
       addressStreet: optional(data.addressStreet), internalNotes: optional(data.internalNotes),
+      status: data.status || before.status,
       updatedAt: new Date(),
     }).where(eq(clients.id, id));
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId, entityType: "client",
       entityId: id, action: "update",
       before: { legalNameAr: before.legalNameAr, tradeName: before.tradeName, status: before.status },
-      after: { legalNameAr: data.legalNameAr, tradeName: data.tradeName, status: before.status },
+      after: { legalNameAr: data.legalNameAr, tradeName: data.tradeName, status: data.status || before.status },
     });
   });
   revalidatePath("/clients");
