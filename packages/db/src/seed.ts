@@ -108,7 +108,7 @@ const defaultRolePermissions: Array<[string, string[]]> = [
   ["secretary", [
     "clients.view", "clients.create", "clients.edit", "contracts.view", "services.view",
     "visits.view", "visits.create", "visits.edit", "portal.requests.view", "portal.requests.respond",
-    "docs.view", "docs.upload", "docs.edit", "tasks.view_department", "tasks.create", "tasks.edit",
+    "docs.view", "docs.upload", "docs.edit", "legal.cases.view", "tasks.view_department", "tasks.create", "tasks.edit",
     "tasks.assign", "search.global",
   ]],
   ["visits_marketing", [
