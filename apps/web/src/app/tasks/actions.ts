@@ -164,7 +164,7 @@ export async function transitionTask(formData: FormData) {
   if (!db) throw new Error("قاعدة البيانات غير متاحة");
   const parsed = z.object({
     taskId: z.string().uuid(),
-    status: z.enum(["assigned", "in_progress", "waiting_client", "review", "needs_revision", "approved", "delivered", "postponed", "cancelled"]),
+    status: z.enum(["in_progress", "waiting_client", "review", "needs_revision", "approved", "delivered", "postponed", "cancelled"]),
     note: z.string().trim().max(2000).optional(),
   }).safeParse({
     taskId: formData.get("taskId"), status: formData.get("status"),
@@ -265,6 +265,7 @@ export async function attachTaskDocument(formData: FormData) {
   const session = await getInternalSession();
   if (!session) redirect("/login");
   requirePermission(session, "tasks.edit");
+  requirePermission(session, "docs.view");
   if (!db) throw new Error("قاعدة البيانات غير متاحة");
   const parsed = z.object({ taskId: z.string().uuid(), documentId: z.string().uuid() })
     .safeParse(Object.fromEntries(formData.entries()));
