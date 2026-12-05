@@ -1,0 +1,73 @@
+import { NextResponse } from "next/server";
+import { and, eq, isNull } from "drizzle-orm";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { requirePermission } from "@platform/auth/permissions";
+import { db } from "@platform/db/client";
+import { auditLogs, documentVersions, documents } from "@platform/db/schema";
+import { withTenantScope } from "@platform/db/tenant";
+import { getClientSession, getInternalSession } from "@/lib/auth";
+import { getObjectStorage, SIGNED_DOWNLOAD_SECONDS } from "@/lib/document-storage";
+
+export const runtime = "nodejs";
+
+export async function GET(_request: Request, { params }: { params: Promise<{ versionId: string }> }) {
+  const { versionId } = await params;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(versionId)) {
+    return new Response("Not found", { status: 404 });
+  }
+  if (!db) return NextResponse.json({ error: "الخدمة غير متاحة" }, { status: 503 });
+  const internal = await getInternalSession();
+  const portal = internal ? null : await getClientSession();
+  if (!internal && !portal) return NextResponse.json({ error: "يجب تسجيل الدخول" }, { status: 401 });
+
+  const lookup = async (scope: { userType: "internal" } | { userType: "client"; clientId: string }) =>
+    withTenantScope(db!, scope, (tx) => tx.select({
+      versionId: documentVersions.id, storageKey: documentVersions.storageKey,
+      originalName: documentVersions.originalName, mimeType: documentVersions.mimeType,
+      documentId: documents.id, clientId: documents.clientId, title: documents.title,
+      visibility: documents.visibility, confidentiality: documents.confidentiality,
+      currentVersionId: documents.currentVersionId,
+    }).from(documentVersions).innerJoin(documents, eq(documentVersions.documentId, documents.id))
+      .where(and(eq(documentVersions.id, versionId), isNull(documents.deletedAt))).limit(1));
+  const rows = internal
+    ? await lookup({ userType: "internal" })
+    : await lookup({ userType: "client", clientId: portal!.clientId });
+  const record = rows[0];
+  if (!record) return new Response("Not found", { status: 404 });
+
+  if (internal) {
+    try { requirePermission(internal, "docs.view"); }
+    catch { return NextResponse.json({ error: "غير مصرح" }, { status: 403 }); }
+    if (record.confidentiality === "restricted" && !internal.permissions.has("docs.download_restricted")) {
+      return NextResponse.json({ error: "هذا المستند مقيد ولا تملك صلاحية تنزيله" }, { status: 403 });
+    }
+  } else {
+    if (record.clientId !== portal!.clientId || record.visibility !== "client"
+      || record.confidentiality !== "normal" || record.currentVersionId !== versionId) {
+      return new Response("Not found", { status: 404 });
+    }
+  }
+
+  try {
+    const storage = getObjectStorage();
+    const safeName = record.originalName.replace(/[\\r\\n"]/g, "_");
+    const disposition = `attachment; filename="document"; filename*=UTF-8''${encodeURIComponent(safeName)}`;
+    const url = await getSignedUrl(storage.client, new GetObjectCommand({
+      Bucket: storage.bucket, Key: record.storageKey,
+      ResponseContentType: record.mimeType,
+      ResponseContentDisposition: disposition,
+      ResponseCacheControl: "private, no-store",
+    }), { expiresIn: SIGNED_DOWNLOAD_SECONDS });
+    await db.insert(auditLogs).values({
+      actorType: internal ? "internal" : "client",
+      actorId: internal?.userId ?? portal!.userId,
+      clientId: record.clientId,
+      entityType: "document", entityId: record.documentId, action: "download",
+      after: { versionId, actorType: internal ? "internal" : "client" },
+    });
+    return NextResponse.redirect(url, { status: 302 });
+  } catch {
+    return NextResponse.json({ error: "تعذر إنشاء رابط تنزيل آمن" }, { status: 503 });
+  }
+}
