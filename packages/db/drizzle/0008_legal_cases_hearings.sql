@@ -55,7 +55,7 @@ CREATE POLICY legal_cases_tenant_policy ON legal_cases
       AND client_id::text = current_setting('app.client_id',true)
       AND client_visible = true)
   )
-  WITH CHECK (current_setting('app.user_type',true) = 'internal';
+  WITH CHECK (current_setting('app.user_type',true) = 'internal');
 
 ALTER TABLE legal_hearings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE legal_hearings FORCE ROW LEVEL SECURITY;
