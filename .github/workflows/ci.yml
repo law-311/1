@@ -25,6 +25,19 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/platform
       - name: Build production container
         run: docker build --file Dockerfile --tag integrated-services-platform:ci .
+      - name: Validate production Compose configuration
+        run: |
+          cat > .env.production <<'EOF'
+          POSTGRES_PASSWORD=ci-database-password
+          DATABASE_URL=postgres://platform:ci-database-password@postgres:5432/platform
+          SESSION_SECRET=ci-session-secret-at-least-32-characters-long
+          MINIO_ROOT_USER=ci-minio-admin
+          MINIO_ROOT_PASSWORD=ci-minio-root-password-long
+          S3_ACCESS_KEY_ID=ci-app-user
+          S3_SECRET_ACCESS_KEY=ci-app-password-long
+          EOF
+          docker compose --env-file .env.production --file docker-compose.production.yml config --quiet
+          rm .env.production
       - name: Commit the generated lockfile once
         if: github.ref == 'refs/heads/main'
         run: |
