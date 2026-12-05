@@ -53,7 +53,7 @@ export async function portalLogin(_previous: PortalLoginState, formData: FormDat
     expiresAt: new Date(now.getTime() + ABSOLUTE_SESSION_HOURS * 60 * 60 * 1000),
   });
   (await cookies()).set(PORTAL_SESSION_COOKIE, token, sessionCookieOptions(PORTAL_IDLE_MINUTES * 60));
-  redirect("/portal");
+  redirect(user.mustChangePassword ? "/portal/change-password" : "/portal");
 }
 
 export async function portalLogout(): Promise<void> {
