@@ -22,15 +22,19 @@ export async function publishDocument(formData: FormData) {
   if (!doc || !doc.currentVersionId || doc.confidentiality !== "normal") {
     redirect(`/clients/${clientId}/documents?error=not-publishable`);
   }
-  await withTenantScope(db, { userType: "internal" }, async (tx) => {
-    await tx.update(documents).set({ visibility: "client", updatedAt: new Date() })
-      .where(and(eq(documents.id, documentId), eq(documents.clientId, clientId), isNull(documents.deletedAt)));
+  const published = await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const rows = await tx.update(documents).set({ visibility: "client", updatedAt: new Date() })
+      .where(and(eq(documents.id, documentId), eq(documents.clientId, clientId), eq(documents.currentVersionId, doc.currentVersionId), eq(documents.confidentiality, "normal"), isNull(documents.deletedAt)))
+      .returning({ id: documents.id });
+    if (!rows.length) return false;
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId, clientId,
       entityType: "document", entityId: documentId, action: "deliver",
       before: { visibility: doc.visibility }, after: { visibility: "client", currentVersionId: doc.currentVersionId },
     });
+    return true;
   });
+  if (!published) redirect(`/clients/${clientId}/documents?error=version-changed`);
   revalidatePath(`/clients/${clientId}/documents`);
   revalidatePath("/portal/documents");
   redirect(`/clients/${clientId}/documents?published=1`);
