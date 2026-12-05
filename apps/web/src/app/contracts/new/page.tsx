@@ -6,12 +6,13 @@ import { requirePermission } from "@platform/auth/permissions";
 import { db } from "@platform/db/client";
 import { clients, services } from "@platform/db/schema";
 import { createContract } from "../actions";
+import { withTenantScope } from "@platform/db/tenant";
 
 export default async function NewContractPage({searchParams}:{searchParams:Promise<{error?:string}>}) {
  const session=await getInternalSession(); if(!session) redirect("/login"); requirePermission(session,"contracts.create");
  if(!db) throw new Error("قاعدة البيانات غير متصلة");
  const [clientRows,serviceRows,query]=await Promise.all([
-  db.select({id:clients.id,code:clients.code,name:clients.legalNameAr}).from(clients).where(eq(clients.status,"active")).orderBy(asc(clients.legalNameAr)).limit(500),
+  withTenantScope(db,{userType:"internal"},tx=>tx.select({id:clients.id,code:clients.code,name:clients.legalNameAr}).from(clients).where(eq(clients.status,"active")).orderBy(asc(clients.legalNameAr)).limit(500)),
   db.select({id:services.id,code:services.code,name:services.nameAr,price:services.defaultPrice}).from(services).where(eq(services.isActive,true)).orderBy(asc(services.nameAr)),
   searchParams,
  ]);
