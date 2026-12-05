@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, desc, ilike, or } from "drizzle-orm";
+import { and, desc, eq, ilike, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@platform/db/client";
 import { auditLogs, clients } from "@platform/db/schema";
@@ -23,7 +23,13 @@ const clientInput = z.object({
   addressGovernorate: z.string().trim().max(100).optional(),
   addressCity: z.string().trim().max(100).optional(),
   addressStreet: z.string().trim().max(300).optional(),
+  website: z.string().trim().max(200).optional(),
+  taxOffice: z.string().trim().max(150).optional(),
+  taxCardNo: z.string().trim().max(80).optional(),
+  internalNotes: z.string().trim().max(5000).optional(),
 });
+
+const optional = (value?: string) => value || null;
 
 export async function createClient(formData: FormData) {
   const session = await getInternalSession();
@@ -32,67 +38,84 @@ export async function createClient(formData: FormData) {
   if (!db) throw new Error("قاعدة البيانات غير متصلة");
 
   const parsed = clientInput.safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) {
-    redirect("/clients/new?error=validation");
-  }
+  if (!parsed.success) redirect("/clients/new?error=validation");
 
   const data = parsed.data;
   const id = randomUUID();
   const code = `CL-${new Date().getFullYear()}-${id.slice(0, 8).toUpperCase()}`;
   await db.transaction(async (tx) => {
     await tx.insert(clients).values({
-      id,
-      code,
-      legalNameAr: data.legalNameAr,
-      tradeName: data.tradeName,
-      legalForm: data.legalForm,
-      activity: data.activity || null,
-      commercialRegNo: data.commercialRegNo || null,
-      taxRegNo: data.taxRegNo || null,
-      vatRegNo: data.vatRegNo || null,
-      phone: data.phone || null,
-      email: data.email || null,
-      addressGovernorate: data.addressGovernorate || null,
-      addressCity: data.addressCity || null,
-      addressStreet: data.addressStreet || null,
-      status: "lead",
-      createdBy: session.userId,
+      id, code, legalNameAr: data.legalNameAr, tradeName: data.tradeName,
+      legalForm: data.legalForm, activity: optional(data.activity),
+      commercialRegNo: optional(data.commercialRegNo), taxRegNo: optional(data.taxRegNo),
+      vatRegNo: optional(data.vatRegNo), taxCardNo: optional(data.taxCardNo),
+      taxOffice: optional(data.taxOffice), phone: optional(data.phone),
+      email: optional(data.email), website: optional(data.website),
+      addressGovernorate: optional(data.addressGovernorate),
+      addressCity: optional(data.addressCity), addressStreet: optional(data.addressStreet),
+      internalNotes: optional(data.internalNotes), status: "lead", createdBy: session.userId,
     });
     await tx.insert(auditLogs).values({
-      actorType: "internal",
-      actorId: session.userId,
-      entityType: "client",
-      entityId: id,
-      action: "create",
+      actorType: "internal", actorId: session.userId, entityType: "client",
+      entityId: id, action: "create",
       after: { code, legalNameAr: data.legalNameAr, tradeName: data.tradeName },
     });
   });
-
   revalidatePath("/clients");
   redirect(`/clients/${id}`);
 }
 
-export async function searchClients(query: string) {
+export async function updateClient(id: string, formData: FormData) {
   const session = await getInternalSession();
   if (!session) redirect("/login");
-  requirePermission(session, "clients.view");
-  if (!db) return [];
-  const term = query.trim();
-  return db.select({
-    id: clients.id,
-    code: clients.code,
-    legalNameAr: clients.legalNameAr,
-    tradeName: clients.tradeName,
-    activity: clients.activity,
-    status: clients.status,
-    phone: clients.phone,
-    createdAt: clients.createdAt,
-  }).from(clients)
-    .where(and(
-      // Archived records are excluded from the operational list.
-      // Search remains parameterized through Drizzle.
-      term ? or(ilike(clients.legalNameAr, `%${term}%`), ilike(clients.tradeName, `%${term}%`), ilike(clients.code, `%${term}%`)) : undefined,
-    ))
-    .orderBy(desc(clients.createdAt))
-    .limit(100);
+  requirePermission(session, "clients.edit");
+  if (!db) throw new Error("قاعدة البيانات غير متصلة");
+
+  const parsed = clientInput.safeParse(Object.fromEntries(formData.entries()));
+  if (!parsed.success) redirect(`/clients/${id}/edit?error=validation`);
+  const [before] = await db.select().from(clients).where(and(eq(clients.id, id), isNull(clients.deletedAt))).limit(1);
+  if (!before) redirect("/clients?error=not-found");
+
+  const data = parsed.data;
+  await db.transaction(async (tx) => {
+    await tx.update(clients).set({
+      legalNameAr: data.legalNameAr, tradeName: data.tradeName, legalForm: data.legalForm,
+      activity: optional(data.activity), commercialRegNo: optional(data.commercialRegNo),
+      taxRegNo: optional(data.taxRegNo), vatRegNo: optional(data.vatRegNo),
+      taxCardNo: optional(data.taxCardNo), taxOffice: optional(data.taxOffice),
+      phone: optional(data.phone), email: optional(data.email), website: optional(data.website),
+      addressGovernorate: optional(data.addressGovernorate), addressCity: optional(data.addressCity),
+      addressStreet: optional(data.addressStreet), internalNotes: optional(data.internalNotes),
+      updatedAt: new Date(),
+    }).where(eq(clients.id, id));
+    await tx.insert(auditLogs).values({
+      actorType: "internal", actorId: session.userId, entityType: "client",
+      entityId: id, action: "update",
+      before: { legalNameAr: before.legalNameAr, tradeName: before.tradeName, status: before.status },
+      after: { legalNameAr: data.legalNameAr, tradeName: data.tradeName, status: before.status },
+    });
+  });
+  revalidatePath("/clients");
+  revalidatePath(`/clients/${id}`);
+  redirect(`/clients/${id}?updated=1`);
+}
+
+export async function archiveClient(formData: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "clients.edit");
+  if (!db) throw new Error("قاعدة البيانات غير متصلة");
+  const id = z.string().uuid().parse(formData.get("clientId"));
+  const [before] = await db.select().from(clients).where(and(eq(clients.id, id), isNull(clients.deletedAt))).limit(1);
+  if (!before) redirect("/clients?error=not-found");
+  await db.transaction(async (tx) => {
+    await tx.update(clients).set({ deletedAt: new Date(), updatedAt: new Date() }).where(eq(clients.id, id));
+    await tx.insert(auditLogs).values({
+      actorType: "internal", actorId: session.userId, entityType: "client",
+      entityId: id, action: "delete", before: { code: before.code, legalNameAr: before.legalNameAr },
+      after: { archived: true },
+    });
+  });
+  revalidatePath("/clients");
+  redirect("/clients?archived=1");
 }
