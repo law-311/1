@@ -14,7 +14,6 @@ export default async function PortalCasesPage() {
   id:legalCases.id,caseNo:legalCases.caseNo,caseType:legalCases.caseType,court:legalCases.court,
   caseNumber:legalCases.caseNumber,caseYear:legalCases.caseYear,subject:legalCases.subject,status:legalCases.status,nextHearingAt:legalCases.nextHearingAt,
  }).from(legalCases).where(and(eq(legalCases.clientId,session.clientId),eq(legalCases.clientVisible,true))).orderBy(desc(legalCases.updatedAt)).limit(100));
- const ids=rows.map(r=>r.id);
  const hearings=ids.length?await withTenantScope(db,{userType:"client",clientId:session.clientId},tx=>tx.select({
   id:legalHearings.id,caseId:legalHearings.caseId,hearingDate:legalHearings.hearingDate,hearingTime:legalHearings.hearingTime,
   court:legalHearings.court,purpose:legalHearings.purpose,outcome:legalHearings.outcome,
