@@ -48,8 +48,11 @@ export async function createService(formData: FormData) {
         action: "create", after: { code: value.code, nameAr: value.nameAr, billingUnit: value.billingUnit },
       });
     });
-  } catch {
-    redirect("/services?error=duplicate");
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "23505") {
+      redirect("/services?error=duplicate");
+    }
+    throw error;
   }
   revalidatePath("/services");
   redirect("/services?created=1");
