@@ -68,4 +68,4 @@ CREATE POLICY legal_hearings_tenant_policy ON legal_hearings
       AND EXISTS (SELECT 1 FROM legal_cases c
         WHERE c.id = case_id AND c.client_id = legal_hearings.client_id AND c.client_visible = true))
   )
-  WITH CHECK (current_setting('app.user_type',true) = 'internal';
+  WITH CHECK (current_setting('app.user_type',true) = 'internal');
