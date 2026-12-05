@@ -98,8 +98,16 @@
 
 ## النشر وحالة الجاهزية
 
-- نجاح GitHub Actions يثبت التثبيت والفحص والبناء فقط، ولا يثبت تشغيل التطبيق في بيئة إنتاج.
-- نشر GitHub Pages الظاهر في المستودع لا ينشر تطبيق Next.js الديناميكي ولا قاعدة PostgreSQL ولا مخزن S3؛ لا تستخدم رابط Pages كعنوان تشغيل للمنصة.
+- أضيف `Dockerfile` لبناء Next.js بوضع standalone، و`docker-compose.production.yml` لتشغيل التطبيق وقاعدة PostgreSQL ومخزن MinIO الخاص على شبكة داخلية، مع فحص جاهزية قاعدة البيانات ونقطة `/api/health`.
+- حساب MinIO الذي يستخدمه التطبيق منفصل عن حساب الإدارة، ومقيّد بسياسة وصول إلى bucket التطبيق الخاص فقط. لا تُفتح منافذ PostgreSQL أو MinIO للعامة، ويُربط منفذ الويب محليًا على `127.0.0.1:3000` ليُمرر عبر reverse proxy مع HTTPS.
+- جهّز ملف أسرار على خادمك فقط: `cp .env.example .env.production`، ثم غيّر كل القيم الافتراضية. استخدم `POSTGRES_PASSWORD` قويًا، و`MINIO_ROOT_USER` و`MINIO_ROOT_PASSWORD` منفصلين، وبيانات `S3_ACCESS_KEY_ID` و`S3_SECRET_ACCESS_KEY` مخصصة للتطبيق، و`SESSION_SECRET` عشوائيًا قويًا. اضبط `DATABASE_URL` على `postgres://platform:URL_ENCODED_PASSWORD@postgres:5432/platform` مع ترميز كلمة المرور في URL. لا ترفع `.env.production` إلى Git.
+- ابنِ الصورة: `docker compose --env-file .env.production -f docker-compose.production.yml build web`.
+- ابدأ خدمات البيانات: `docker compose --env-file .env.production -f docker-compose.production.yml up -d postgres minio minio-init`.
+- طبّق الترحيلات بالتتابع بعد أخذ نسخة احتياطية، من خلال أوامر مثل `docker compose --env-file .env.production -f docker-compose.production.yml exec -T postgres psql -U platform -d platform -v ON_ERROR_STOP=1 -f /migrations/0000_initial.sql`، ثم كرر الأمر للملفات `0001_portal_login_protection.sql` و`0002_document_versions_rls.sql` و`0003_organization_departments_settings.sql` بالترتيب. لا تعِد تشغيل ترحيل غير قابل للتكرار على قاعدة قائمة.
+- نفّذ بيانات البداية مرة واحدة: `docker compose --env-file .env.production -f docker-compose.production.yml run --rm db-seed`، ثم أنشئ المدير الأول مرة واحدة: `docker compose --env-file .env.production -f docker-compose.production.yml run --rm db-bootstrap`. احذف `ADMIN_NAME` و`ADMIN_EMAIL` و`ADMIN_PASSWORD` من ملف الخادم بعد نجاح الإنشاء.
+- شغّل التطبيق: `docker compose --env-file .env.production -f docker-compose.production.yml up -d web`، وتحقق من `http://127.0.0.1:3000/api/health` ومن سجلات الحاويات. اربط reverse proxy يدعم HTTPS وحدود الطلبات والمهل قبل إتاحة الخدمة للإنترنت.
+- نجاح GitHub Actions يثبت التثبيت والفحص والبناء واختبار بناء صورة Docker فقط، ولا يثبت تشغيل التطبيق في بيئة إنتاج.
+- نشر GitHub Pages الظاهر في المستودع لا ينشر تطبيق Next.js الديناميكي ولا قاعدة PostgreSQL ولا مخزن S3؛ لا تستخدم رابط Pages كعنوان تشغيل للمنصة. لا يوجد نشر إنتاجي تلقائي أو استضافة مرتبطة حتى الآن.
 - لا تُعلن المنصة جاهزة للإنتاج قبل توفير استضافة تدعم Next.js server runtime، وقاعدة PostgreSQL مُدارة أو مؤمنة، ومخزن S3 خاص، ومتغيرات البيئة السرية، وHTTPS، وترحيلات قاعدة البيانات، والنسخ الاحتياطي واختبار الاستعادة.
 - يجب تطبيق الترحيلات بالترتيب على قاعدة البيانات المستهدفة قبل تشغيل إصدار التطبيق، مع أخذ نسخة احتياطية مسبقة والتحقق من نجاح كل ترحيل.
 
