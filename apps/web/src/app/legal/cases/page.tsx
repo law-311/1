@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "@platform/db/client";
-import { clients, legalCases, users } from "@platform/db/schema";
+import { clients, departments, legalCases, users } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { getInternalSession } from "@/lib/auth";
 import { createLegalCase } from "./actions";
@@ -18,7 +18,7 @@ export default async function LegalCasesPage({searchParams}:{searchParams:Promis
    .from(legalCases).innerJoin(clients,eq(legalCases.clientId,clients.id)).leftJoin(users,eq(legalCases.assignedLawyerId,users.id))
    .orderBy(desc(legalCases.createdAt)).limit(300),
   tx.select({id:clients.id,name:clients.tradeName}).from(clients).where(and(eq(clients.status,"active"),isNull(clients.deletedAt))).orderBy(clients.tradeName).limit(500),
-  tx.select({id:users.id,name:users.fullName}).from(users).where(and(eq(users.status,"active"),eq(users.departmentId,(tx.select({id:users.departmentId}).from(users).where(eq(users.id,session.userId)).limit(1) as never)))).orderBy(users.fullName).limit(200),
+  tx.select({id:users.id,name:users.fullName}).from(users).innerJoin(departments,eq(users.departmentId,departments.id)).where(and(eq(users.status,"active"),eq(departments.code,"legal"))).orderBy(users.fullName).limit(200),
  ]));
  return <main className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-7xl">
  <Link href="/dashboard" className="text-sm text-[var(--blue)]">← لوحة التحكم</Link>
@@ -35,7 +35,7 @@ export default async function LegalCasesPage({searchParams}:{searchParams:Promis
  <label className="grid gap-1 text-sm">السنة<input name="caseYear" type="number" min="1900" max="2200" className="rounded-lg border border-slate-300 p-2.5"/></label>
  <label className="grid gap-1 text-sm md:col-span-2">موضوع القضية<input name="subject" required minLength={3} maxLength={5000} className="rounded-lg border border-slate-300 p-2.5"/></label>
  <label className="grid gap-1 text-sm md:col-span-2">الخصوم وصفاتهم<textarea name="parties" rows={2} maxLength={5000} className="rounded-lg border border-slate-300 p-2.5"/></label>
- <label className="grid gap-1 text-sm md:col-span-2">مرجع المصدر (رقم/رابط ملف أو مستند)<input name="sourceReference" maxLength={2000} className="rounded-lg border border-slate-300 p-2.5"/></label>
+ <label className="grid gap-1 text-sm">المحامي المسؤول<select name="assignedLawyerId" className="rounded-lg border border-slate-300 bg-white p-2.5"><option value="">يحدد لاحقًا</option>{lawyers.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label><label className="grid gap-1 text-sm">مرجع المصدر (رقم/رابط مستند)<input name="sourceReference" maxLength={2000} className="rounded-lg border border-slate-300 p-2.5"/></label>
  <div className="md:col-span-2"><button className="rounded-xl bg-[var(--navy)] px-5 py-3 text-sm font-bold text-white">إنشاء ملف القضية</button></div>
  </form></section>}
  <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white"><div className="border-b border-slate-100 p-4 font-semibold text-[var(--navy)]">{rows.length} قضية</div>
