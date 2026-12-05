@@ -9,6 +9,7 @@ import { db } from "@platform/db/client";
 import { auditLogs, clients, contractServices, contracts, services } from "@platform/db/schema";
 import { getInternalSession } from "@/lib/auth";
 import { requirePermission } from "@platform/auth/permissions";
+import { withTenantScope } from "@platform/db/tenant";
 
 const contractInput = z.object({
   clientId: z.string().uuid(),
@@ -33,14 +34,14 @@ export async function createContract(formData: FormData) {
   const parsed = contractInput.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) redirect("/contracts/new?error=validation");
   const v = parsed.data;
-  const [client] = await db.select({ id: clients.id, code: clients.code }).from(clients)
-    .where(and(eq(clients.id, v.clientId), isNull(clients.deletedAt))).limit(1);
+  const [client] = await withTenantScope(db, { userType: "internal" }, (tx) => tx.select({ id: clients.id, code: clients.code }).from(clients)
+    .where(and(eq(clients.id, v.clientId), isNull(clients.deletedAt))).limit(1));
   const [service] = await db.select({ id: services.id }).from(services)
     .where(and(eq(services.id, v.serviceId), eq(services.isActive, true))).limit(1);
   if (!client || !service) redirect("/contracts/new?error=selection");
   const id = randomUUID();
   const contractNo = `CTR-${new Date().getFullYear()}-${id.slice(0, 8).toUpperCase()}`;
-  await db.transaction(async (tx) => {
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
     await tx.insert(contracts).values({
       id, contractNo, clientId: v.clientId, startDate: v.startDate, endDate: v.endDate,
       status: "draft", scopeOfWork: v.scopeOfWork, deliverables: v.deliverables || null,
@@ -69,8 +70,8 @@ export async function approveContract(formData: FormData) {
   requirePermission(session, "contracts.approve");
   if (!db) throw new Error("قاعدة البيانات غير متصلة");
   const id = z.string().uuid().parse(formData.get("contractId"));
-  const [contract] = await db.select().from(contracts)
-    .where(and(eq(contracts.id, id), isNull(contracts.deletedAt))).limit(1);
+  const [contract] = await withTenantScope(db, { userType: "internal" }, (tx) => tx.select().from(contracts)
+    .where(and(eq(contracts.id, id), isNull(contracts.deletedAt))).limit(1));
   if (!contract) redirect("/contracts?error=not-found");
   if (contract.status !== "draft") redirect(`/contracts/${id}?error=not-draft`);
   await db.transaction(async (tx) => {
