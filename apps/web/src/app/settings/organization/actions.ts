@@ -1,7 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -127,7 +127,7 @@ export async function updateDepartment(formData: FormData) {
 
   await withTenantScope(database, { userType: "internal" }, async (tx) => {
     const [current] = await tx.select({
-      id: departments.id, code: departments.code, nameAr: departments.nameAr,
+      id: departments.id, nameAr: departments.nameAr,
       managerId: departments.managerId, isActive: departments.isActive,
     }).from(departments).where(eq(departments.id, departmentId)).limit(1);
     if (!current) throw new Error("DEPARTMENT_NOT_FOUND");
