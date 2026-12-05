@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 import { requirePermission } from "@platform/auth/permissions";
 import { departments, roles, userRoles, users } from "@platform/db/schema";
 import { db } from "@platform/db/client";
@@ -25,7 +25,7 @@ export default async function InternalUsersPage({
       createdAt: users.createdAt,
     }).from(users).orderBy(asc(users.fullName)),
     db.select({ id: roles.id, code: roles.code, nameAr: roles.nameAr })
-      .from(roles).where(eq(roles.scope, "internal")).orderBy(asc(roles.nameAr)),
+      .from(roles).where(and(eq(roles.scope, "internal"), ne(roles.code, "super_admin"))).orderBy(asc(roles.nameAr)),
     db.select({ id: departments.id, nameAr: departments.nameAr })
       .from(departments).where(eq(departments.isActive, true)).orderBy(asc(departments.nameAr)),
     db.select({ userId: userRoles.userId, roleId: userRoles.roleId }).from(userRoles),
