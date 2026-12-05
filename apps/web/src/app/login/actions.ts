@@ -62,7 +62,7 @@ export async function login(_previous: LoginState, formData: FormData): Promise<
     token,
     sessionCookieOptions(INTERNAL_IDLE_MINUTES * 60),
   );
-  redirect("/dashboard");
+  redirect(user.mustChangePassword ? "/change-password" : "/dashboard");
 }
 
 export async function logout(): Promise<void> {
