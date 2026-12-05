@@ -69,6 +69,7 @@ const permissionDefinitions: Array<[string, string]> = [
   ["crm.leads.convert", "تحويل عميل محتمل إلى عميل"],
   ["settings.view", "عرض الإعدادات"], ["settings.manage", "إدارة الإعدادات"],
   ["settings.users.manage", "إدارة المستخدمين"], ["settings.roles.manage", "إدارة الأدوار والصلاحيات"],
+  ["settings.departments.manage", "إدارة الأقسام"],
   ["settings.tax_rules.manage", "إدارة القواعد الضريبية من الإعدادات"],
   ["settings.backup.manage", "إدارة النسخ الاحتياطي"],
   ["audit.view", "عرض سجل العمليات"], ["search.global", "البحث الموحد"],
