@@ -57,6 +57,20 @@ if (present(env("DATABASE_URL"))) {
     add("Database", "Core schema", missing.length ? "FAIL" : "PASS",
       missing.length ? "Missing tables: " + missing.join(", ") : EXPECTED_TABLES.length + " expected application tables exist.");
 
+    const ledgerRows = await sql.unsafe("select to_regclass('supabase_migrations.schema_migrations')::text as supabase_ledger, to_regclass('public.platform_schema_migrations')::text as app_ledger");
+    const ledger = ledgerRows[0];
+    if (ledger.supabase_ledger) {
+      const appliedRows = await sql.unsafe("select count(*)::int as applied_count from supabase_migrations.schema_migrations");
+      add("Database", "Migration history", Number(appliedRows[0].applied_count) >= 9 ? "PASS" : "WARN",
+        "Supabase migration ledger contains " + appliedRows[0].applied_count + " recorded migration(s); expected at least 9 for the current baseline.");
+    } else if (ledger.app_ledger) {
+      const appliedRows = await sql.unsafe("select count(*)::int as applied_count from public.platform_schema_migrations");
+      add("Database", "Migration history", Number(appliedRows[0].applied_count) >= 9 ? "PASS" : "WARN",
+        "Application migration ledger contains " + appliedRows[0].applied_count + " recorded migration(s); expected at least 9 for the current baseline.");
+    } else {
+      add("Database", "Migration history", "WARN", "No recognized migration ledger found; compare the database schema with the migration files before applying changes.");
+    }
+
     const rlsRows = await sql.unsafe("select c.relname as table_name, c.relrowsecurity as rls_enabled, count(p.policyname)::int as policy_count from pg_class c join pg_namespace n on n.oid = c.relnamespace left join pg_policies p on p.schemaname = n.nspname and p.tablename = c.relname where n.nspname = 'public' and c.relkind = 'r' group by c.relname, c.relrowsecurity order by c.relname");
     const noRls = rlsRows.filter((row) => !row.rls_enabled).map((row) => row.table_name);
     const noPolicies = rlsRows.filter((row) => row.rls_enabled && Number(row.policy_count) === 0).map((row) => row.table_name);
