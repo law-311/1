@@ -5,7 +5,11 @@ import { normalizeDatabaseUrl } from "./connection";
 
 const connectionString = normalizeDatabaseUrl(process.env.DATABASE_URL);
 const sql = connectionString
-  ? postgres(connectionString, { max: 10, prepare: false })
+  ? postgres(connectionString, {
+      max: 10,
+      prepare: false,
+      ssl: "require",
+    })
   : null;
 
 export const db = sql ? drizzle(sql, { schema }) : null;
