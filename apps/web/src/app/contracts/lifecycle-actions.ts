@@ -20,6 +20,12 @@ async function authorize(permission: string) {
 }
 
 const contractIdSchema = z.string().uuid();
+const validContractDate = z.string().refine((value) => {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+});
+
 const annexInput = z.object({
   contractId: contractIdSchema,
   title: z.string().trim().min(3).max(200),
@@ -78,10 +84,10 @@ export async function renewContract(formData: FormData) {
   const { session, database } = await authorize("contracts.annex");
   const parsed = z.object({
     contractId: contractIdSchema,
-    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    startDate: validContractDate,
+    endDate: validContractDate,
   }).safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success || parsed.data.endDate <= parsed.data.startDate) redirect("/contracts?error=validation");
+  if (!parsed.success || parsed.data.endDate < parsed.data.startDate) redirect("/contracts?error=validation");
   const [source] = await withTenantScope(database, { userType: "internal" }, (tx) =>
     tx.select().from(contracts).where(and(eq(contracts.id, parsed.data.contractId), isNull(contracts.deletedAt))).limit(1));
   if (!source || !["active", "expiring", "expired"].includes(source.status)) redirect("/contracts?error=not-renewable");
