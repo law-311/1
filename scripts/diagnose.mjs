@@ -12,6 +12,10 @@ const results = [];
 const add = (area, name, status, detail) => results.push({ area, name, status, detail });
 const present = (value) => typeof value === "string" && value.trim().length > 0;
 const env = (name) => process.env[name];
+const databaseUrl = (value) => {
+  if (!value) return null;
+  return value.trim().replace(/^\x60{3}[a-zA-Z0-9_-]*\s*/, "").replace(/\s*\x60{3}$/, "").trim();
+};
 
 add("Environment", "DATABASE_URL", present(env("DATABASE_URL")) ? "PASS" : "FAIL",
   present(env("DATABASE_URL")) ? "Database connection string is configured (value hidden)." : "Missing DATABASE_URL.");
@@ -48,7 +52,7 @@ if (storageConfigured) {
 let sql;
 if (present(env("DATABASE_URL"))) {
   try {
-    sql = postgres(env("DATABASE_URL"), { max: 1, prepare: false, connect_timeout: 8, idle_timeout: 3 });
+    sql = postgres(databaseUrl(env("DATABASE_URL")), { max: 1, prepare: false, connect_timeout: 8, idle_timeout: 3 });
     const connectionRows = await sql.unsafe("select current_database() as database_name, version() as version");
     add("Database", "PostgreSQL connection", "PASS", "Connected to database " + connectionRows[0].database_name + ".");
     const rows = await sql.unsafe("select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'");
