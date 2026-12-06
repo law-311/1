@@ -35,6 +35,21 @@ export async function verifyTelegramChannel() {
   return { botUsername: me.username ?? null, botName: me.first_name, channelTitle: chat.title ?? null, channelType: chat.type, botStatus: member.status };
 }
 
+export async function configureTelegramWebhook(webhookUrl: string) {
+  const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
+  if (!secret || !/^[A-Za-z0-9_-]{1,256}$/.test(secret)) {
+    throw new Error("TELEGRAM_WEBHOOK_SECRET_INVALID");
+  }
+  const url = new URL(webhookUrl);
+  if (url.protocol !== "https:") throw new Error("TELEGRAM_WEBHOOK_HTTPS_REQUIRED");
+  return telegramCall<boolean>("setWebhook", {
+    url: url.toString(),
+    secret_token: secret,
+    allowed_updates: ["channel_post"],
+    drop_pending_updates: false,
+  });
+}
+
 export function telegramWebhookSecretMatches(value: string | null) {
   const expected = process.env.TELEGRAM_WEBHOOK_SECRET;
   if (!expected || !value) return false;
