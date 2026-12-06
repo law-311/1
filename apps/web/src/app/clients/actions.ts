@@ -11,6 +11,13 @@ import { getInternalSession } from "@/lib/auth";
 import { requirePermission } from "@platform/auth/permissions";
 import { withTenantScope } from "@platform/db/tenant";
 
+const validOptionalDate = z.string().refine((value) => {
+  if (!value) return true;
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}).optional();
+
 const clientInput = z.object({
   legalNameAr: z.string().trim().min(2).max(200),
   legalNameEn: z.string().trim().max(200).optional(),
@@ -18,7 +25,7 @@ const clientInput = z.object({
   legalForm: z.string().trim().min(2).max(100),
   activity: z.string().trim().max(300).optional(),
   commercialRegNo: z.string().trim().max(80).optional(),
-  commercialRegExpiry: z.string().refine((v) => !v || !Number.isNaN(Date.parse(`${v}T00:00:00Z`))).optional(),
+  commercialRegExpiry: validOptionalDate,
   clientSince: z.string().refine((v) => !v || !Number.isNaN(Date.parse(`${v}T00:00:00Z`))).optional(),
   accountManagerId: z.union([z.string().uuid(), z.literal("")]).optional(),
   servicesSummary: z.string().trim().max(3000).optional(),
