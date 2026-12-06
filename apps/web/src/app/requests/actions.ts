@@ -21,9 +21,9 @@ export async function updateClientRequest(formData:FormData) {
   const assignedToValue=formData.get("assignedTo");
   const assignedTo=assignedToValue ? z.string().uuid().parse(assignedToValue) : null;
   try {
-  await withTenantScope(db,{userType:"internal"},async(tx)=>{
+  const found=await withTenantScope(db,{userType:"internal"},async(tx)=>{
     const [current]=await tx.select().from(clientRequests).where(eq(clientRequests.id,requestId)).limit(1);
-    if(!current) return;
+    if(!current) return false;
     if(assignedTo) {
       const [assignee]=await tx.select({id:users.id,departmentCode:departments.code})
         .from(users).innerJoin(departments,eq(users.departmentId,departments.id))
@@ -39,7 +39,9 @@ export async function updateClientRequest(formData:FormData) {
       entityType:"client_request",entityId:requestId,action:"update",
       before:{status:current.status,assignedTo:current.assignedTo},after:{status,assignedTo,messageAdded:Boolean(body)},
     });
+    return true;
   });
+  if(!found) redirect("/requests?error=notfound");
   } catch (error) {
     if(error instanceof Error && error.message.includes("الموظف المحدد")) redirect("/requests?error=assignee");
     redirect("/requests?error=save");
