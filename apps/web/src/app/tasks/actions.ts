@@ -214,10 +214,11 @@ export async function transitionTask(formData: FormData) {
         }
       }
       if (status === "delivered" && task.status !== "approved") throw new Error("لا يمكن تسليم مهمة قبل اعتمادها");
-      await tx.update(tasks).set({
+      const [updatedTask] = await tx.update(tasks).set({
         status, completedAt: status === "delivered" ? new Date() : task.completedAt,
         updatedAt: new Date(),
-      }).where(eq(tasks.id, taskId));
+      }).where(and(eq(tasks.id, taskId), eq(tasks.status, task.status))).returning({ id: tasks.id });
+      if (!updatedTask) throw new Error("تغيرت حالة المهمة بالتزامن؛ أعد تحميل الصفحة وحاول مرة أخرى");
       await tx.insert(taskStatusHistory).values({
         taskId, clientId: task.clientId, fromStatus: task.status, toStatus: status,
         note: note ?? null, changedBy: session.userId,
@@ -268,11 +269,15 @@ export async function setTaskPortalVisibility(formData: FormData) {
       if (parsed.data.visible === "true" && !parsed.data.clientStatusLabel) {
         throw new Error("أدخل الحالة المبسطة التي ستظهر للعميل");
       }
-      await tx.update(tasks).set({
+      const visibilityCondition = parsed.data.visible === "true"
+        ? and(eq(tasks.id, task.id), inArray(tasks.status, ["approved", "delivered"]))
+        : eq(tasks.id, task.id);
+      const [updatedTask] = await tx.update(tasks).set({
         clientVisible: parsed.data.visible === "true",
         clientStatusLabel: parsed.data.visible === "true" ? parsed.data.clientStatusLabel! : null,
         updatedAt: new Date(),
-      }).where(eq(tasks.id, task.id));
+      }).where(visibilityCondition).returning({ id: tasks.id });
+      if (!updatedTask) throw new Error("لم تعد المهمة معتمدة أو تم تغييرها بالتزامن");
       await tx.insert(auditLogs).values({
         actorType: "internal", actorId: session.userId, clientId: task.clientId,
         entityType: "task", entityId: task.id, action: "update",
