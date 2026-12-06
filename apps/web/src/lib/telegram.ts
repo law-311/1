@@ -57,3 +57,70 @@ export function telegramWebhookSecretMatches(value: string | null) {
   const b = createHash("sha256").update(expected).digest();
   return a.length === b.length && a.equals(b);
 }
+
+export type TelegramStoredFile = {
+  messageId: number;
+  fileId: string;
+  fileUniqueId: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+};
+
+export async function telegramSendDocument(input: {
+  bytes: Buffer;
+  fileName: string;
+  mimeType: string;
+  caption: string;
+}): Promise<TelegramStoredFile> {
+  const { token, chatId } = getTelegramConfig();
+  const body = new FormData();
+  body.set("chat_id", chatId);
+  body.set("caption", input.caption.slice(0, 900));
+  body.set("document", new Blob([new Uint8Array(input.bytes)], { type: input.mimeType }), input.fileName);
+  const response = await fetch(`${TELEGRAM_API}/bot${token}/sendDocument`, {
+    method: "POST",
+    body,
+    cache: "no-store",
+    signal: AbortSignal.timeout(55000),
+  });
+  const data = await response.json() as {
+    ok?: boolean;
+    result?: {
+      message_id?: number;
+      document?: { file_id?: string; file_unique_id?: string; file_name?: string; mime_type?: string; file_size?: number };
+    };
+    description?: string;
+  };
+  const file = data.result?.document;
+  if (!response.ok || !data.ok || !Number.isSafeInteger(data.result?.message_id)
+    || !file?.file_id || !file.file_unique_id || !Number.isSafeInteger(file.file_size)) {
+    throw new Error(`TELEGRAM_SEND_FAILED:${response.status}:${data.description || "invalid response"}`);
+  }
+  return {
+    messageId: data.result!.message_id!,
+    fileId: file.file_id,
+    fileUniqueId: file.file_unique_id,
+    fileName: file.file_name || input.fileName,
+    mimeType: file.mime_type || input.mimeType,
+    fileSize: file.file_size!,
+  };
+}
+
+export async function telegramDownloadFile(fileId: string): Promise<Buffer> {
+  const { token } = getTelegramConfig();
+  const file = await telegramCall<{ file_path?: string }>("getFile", { file_id: fileId });
+  if (!file.file_path || file.file_path.startsWith("/") || file.file_path.includes("..")) {
+    throw new Error("TELEGRAM_FILE_PATH_INVALID");
+  }
+  const response = await fetch(`${TELEGRAM_API}/file/bot${token}/${file.file_path}`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!response.ok) throw new Error(`TELEGRAM_FILE_DOWNLOAD_FAILED:${response.status}`);
+  const declared = Number(response.headers.get("content-length") || 0);
+  if (declared > 20 * 1024 * 1024) throw new Error("TELEGRAM_FILE_TOO_LARGE");
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (!bytes.length || bytes.length > 20 * 1024 * 1024) throw new Error("TELEGRAM_FILE_TOO_LARGE");
+  return bytes;
+}
