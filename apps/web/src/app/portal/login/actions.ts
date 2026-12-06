@@ -1,10 +1,10 @@
 'use server';
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@platform/db/client";
-import { clientUsers, sessions } from "@platform/db/schema";
+import { clientUsers, clients, sessions } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { verifyPassword } from "@platform/auth/password";
 import {
@@ -26,6 +26,11 @@ export async function portalLogin(_previous: PortalLoginState, formData: FormDat
     tx.select().from(clientUsers).where(eq(clientUsers.username, username)).limit(1).then((rows) => rows[0])
   );
   if (!user || user.status !== "active") return { error: "بيانات الدخول غير صحيحة." };
+  const [client] = await withTenantScope(database, { userType: "internal" }, (tx) =>
+    tx.select({ id: clients.id }).from(clients)
+      .where(and(eq(clients.id, user.clientId), isNull(clients.deletedAt))).limit(1)
+  );
+  if (!client) return { error: "هذا الحساب غير متاح لأن ملف العميل مؤرشف أو موقوف." };
 
   const now = new Date();
   if (user.lockedUntil && user.lockedUntil > now) return { error: "تم إيقاف محاولة الدخول مؤقتًا. حاول لاحقًا." };
