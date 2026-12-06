@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { and, eq } from "drizzle-orm";
 import { db } from "@platform/db/client";
 import { telegramInbox } from "@platform/db/schema";
 import { getTelegramConfig, telegramWebhookSecretMatches } from "@/lib/telegram";
