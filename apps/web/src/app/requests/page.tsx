@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { requirePermission } from "@platform/auth/permissions";
 import { db } from "@platform/db/client";
 import { clients, clientRequests, clientRequestMessages, departments, users } from "@platform/db/schema";
@@ -19,7 +19,7 @@ export default async function RequestsPage({searchParams}:{searchParams:Promise<
   id:clientRequests.id,requestNo:clientRequests.requestNo,clientName:clients.tradeName,
   clientId:clientRequests.clientId,subject:clientRequests.subject,body:clientRequests.body,
   department:clientRequests.department,status:clientRequests.status,assignedTo:clientRequests.assignedTo,createdAt:clientRequests.createdAt,
- }).from(clientRequests).innerJoin(clients,eq(clientRequests.clientId,clients.id)).orderBy(desc(clientRequests.createdAt)).limit(200)),db.select({id:users.id,fullName:users.fullName,departmentCode:departments.code}).from(users).innerJoin(departments,eq(users.departmentId,departments.id)).where(eq(users.status,"active"))]);
+ }).from(clientRequests).innerJoin(clients,eq(clientRequests.clientId,clients.id)).orderBy(desc(clientRequests.createdAt)).limit(200)),db.select({id:users.id,fullName:users.fullName,departmentCode:departments.code}).from(users).innerJoin(departments,eq(users.departmentId,departments.id)).where(and(eq(users.status,"active"),eq(departments.isActive,true)))]);
  const messages=rows.length?await withTenantScope(db,{userType:"internal"},tx=>tx.select({
   id:clientRequestMessages.id,requestId:clientRequestMessages.requestId,authorType:clientRequestMessages.authorType,
   body:clientRequestMessages.body,createdAt:clientRequestMessages.createdAt,
