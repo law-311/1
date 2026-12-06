@@ -67,6 +67,7 @@ export async function createTask(formData: FormData) {
 
   const id = randomUUID();
   const taskNo = `TSK-${new Date().getFullYear()}-${id.slice(0, 8).toUpperCase()}`;
+  try {
   await withTenantScope(db, { userType: "internal" }, async (tx) => {
     const [client] = await tx.select({ id: clients.id, status: clients.status })
       .from(clients).where(and(eq(clients.id, data.clientId), isNull(clients.deletedAt))).limit(1);
@@ -114,7 +115,16 @@ export async function createTask(formData: FormData) {
       entityType: "task", entityId: id, action: "create",
       after: { taskNo, status, contractId: serviceLink.contractId, assigneeId: data.assigneeId ?? null, reviewerId: data.reviewerId ?? null },
     });
-  });
+  });  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message.includes("منفذ ومراجع") || message.includes("موظفين نشطين")) {
+      redirect("/tasks?error=assignment-department");
+    }
+    if (message.includes("القسم المحدد")) redirect("/tasks?error=service-department");
+    if (message.includes("العقد المحدد")) redirect("/tasks?error=contract-date");
+    if (message.includes("العميل أو القسم أو الخدمة")) redirect("/tasks?error=related-record");
+    redirect("/tasks?error=save");
+  }
   revalidatePath("/tasks");
   redirect("/tasks?created=1");
 }
