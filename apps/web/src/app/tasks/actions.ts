@@ -194,40 +194,44 @@ export async function transitionTask(formData: FormData) {
     : status === "cancelled" ? "tasks.cancel" : "tasks.edit";
   requirePermission(session, neededPermission);
 
-  await withTenantScope(db, { userType: "internal" }, async (tx) => {
-    const [task] = await tx.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
-    if (!task) throw new Error("المهمة غير موجودة");
-    if (!transitions[task.status]?.includes(status)) throw new Error("انتقال الحالة المطلوب غير مسموح");
-    const inDepartment = session.permissions.has("tasks.view_department") && session.departmentId === task.departmentId;
-    const canSeeAll = session.permissions.has("tasks.view_all") || inDepartment;
-    if (!canSeeAll && task.assigneeId !== session.userId && task.reviewerId !== session.userId && task.createdBy !== session.userId) {
-      throw new Error("لا يمكنك تعديل مهمة غير مسندة إليك");
-    }
-    if (status === "approved") {
-      const isAssignedReviewer = task.reviewerId === session.userId && task.assigneeId !== session.userId;
-      const isManagerOverride = Boolean(task.assigneeId)
-        && session.permissions.has("tasks.approve_self_override")
-        && Boolean(note && note.trim().length >= 10);
-      if (!isAssignedReviewer && !isManagerOverride) {
-        throw new Error("اعتماد المهمة يتطلب مراجعًا مختلفًا عن المنفذ، أو استثناءً موثقًا من المدير العام");
+  try {
+    await withTenantScope(db, { userType: "internal" }, async (tx) => {
+      const [task] = await tx.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
+      if (!task) throw new Error("المهمة غير موجودة");
+      if (!transitions[task.status]?.includes(status)) throw new Error("انتقال الحالة المطلوب غير مسموح");
+      const inDepartment = session.permissions.has("tasks.view_department") && session.departmentId === task.departmentId;
+      const canSeeAll = session.permissions.has("tasks.view_all") || inDepartment;
+      if (!canSeeAll && task.assigneeId !== session.userId && task.reviewerId !== session.userId && task.createdBy !== session.userId) {
+        throw new Error("لا يمكنك تعديل مهمة غير مسندة إليك");
       }
-    }
-    if (status === "delivered" && task.status !== "approved") throw new Error("لا يمكن تسليم مهمة قبل اعتمادها");
-    await tx.update(tasks).set({
-      status, completedAt: status === "delivered" ? new Date() : task.completedAt,
-      updatedAt: new Date(),
-    }).where(eq(tasks.id, taskId));
-    await tx.insert(taskStatusHistory).values({
-      taskId, clientId: task.clientId, fromStatus: task.status, toStatus: status,
-      note: note ?? null, changedBy: session.userId,
+      if (status === "approved") {
+        const isAssignedReviewer = task.reviewerId === session.userId && task.assigneeId !== session.userId;
+        const isManagerOverride = Boolean(task.assigneeId)
+          && session.permissions.has("tasks.approve_self_override")
+          && Boolean(note && note.trim().length >= 10);
+        if (!isAssignedReviewer && !isManagerOverride) {
+          throw new Error("اعتماد المهمة يتطلب مراجعًا مختلفًا عن المنفذ، أو استثناءً موثقًا من المدير العام");
+        }
+      }
+      if (status === "delivered" && task.status !== "approved") throw new Error("لا يمكن تسليم مهمة قبل اعتمادها");
+      await tx.update(tasks).set({
+        status, completedAt: status === "delivered" ? new Date() : task.completedAt,
+        updatedAt: new Date(),
+      }).where(eq(tasks.id, taskId));
+      await tx.insert(taskStatusHistory).values({
+        taskId, clientId: task.clientId, fromStatus: task.status, toStatus: status,
+        note: note ?? null, changedBy: session.userId,
+      });
+      await tx.insert(auditLogs).values({
+        actorType: "internal", actorId: session.userId, clientId: task.clientId,
+        entityType: "task", entityId: taskId,
+        action: status === "approved" ? "approve" : status === "delivered" ? "deliver" : "update",
+        before: { status: task.status }, after: { status, note: note ?? null },
+      });
     });
-    await tx.insert(auditLogs).values({
-      actorType: "internal", actorId: session.userId, clientId: task.clientId,
-      entityType: "task", entityId: taskId,
-      action: status === "approved" ? "approve" : status === "delivered" ? "deliver" : "update",
-      before: { status: task.status }, after: { status, note: note ?? null },
-    });
-  });
+  } catch {
+    redirect(`/tasks/${taskId}?error=transition`);
+  }
   revalidatePath("/tasks");
   revalidatePath(`/tasks/${taskId}`);
   revalidatePath("/portal");
@@ -249,30 +253,36 @@ export async function setTaskPortalVisibility(formData: FormData) {
     clientStatusLabel: emptyToUndefined(formData.get("clientStatusLabel")),
   });
   if (!parsed.success) redirect("/tasks?error=validation");
-  const [currentTask] = await withTenantScope(db, { userType: "internal" }, (tx) =>
-    tx.select({ id: tasks.id, status: tasks.status }).from(tasks).where(eq(tasks.id, parsed.data.taskId)).limit(1));
-  if (!currentTask) redirect("/tasks?error=not-found");
-  if (parsed.data.visible === "true" && !["approved", "delivered"].includes(currentTask.status)) {
-    redirect(`/tasks/${parsed.data.taskId}?error=approval-required`);
-  }
-  await withTenantScope(db, { userType: "internal" }, async (tx) => {
-    const [task] = await tx.select().from(tasks).where(eq(tasks.id, parsed.data.taskId)).limit(1);
-    if (!task) throw new Error("المهمة غير موجودة");
-    if (parsed.data.visible === "true" && !parsed.data.clientStatusLabel) {
-      throw new Error("أدخل الحالة المبسطة التي ستظهر للعميل");
-    }
-    await tx.update(tasks).set({
-      clientVisible: parsed.data.visible === "true",
-      clientStatusLabel: parsed.data.visible === "true" ? parsed.data.clientStatusLabel! : null,
-      updatedAt: new Date(),
-    }).where(eq(tasks.id, task.id));
-    await tx.insert(auditLogs).values({
-      actorType: "internal", actorId: session.userId, clientId: task.clientId,
-      entityType: "task", entityId: task.id, action: "update",
-      before: { clientVisible: task.clientVisible, clientStatusLabel: task.clientStatusLabel },
-      after: { clientVisible: parsed.data.visible === "true", clientStatusLabel: parsed.data.clientStatusLabel ?? null },
+  try {
+    await withTenantScope(db, { userType: "internal" }, async (tx) => {
+      const [task] = await tx.select().from(tasks).where(eq(tasks.id, parsed.data.taskId)).limit(1);
+      if (!task) throw new Error("المهمة غير موجودة");
+      const inDepartment = session.permissions.has("tasks.view_department") && session.departmentId === task.departmentId;
+      const canSeeAll = session.permissions.has("tasks.view_all") || inDepartment;
+      if (!canSeeAll && task.assigneeId !== session.userId && task.reviewerId !== session.userId && task.createdBy !== session.userId) {
+        throw new Error("لا يمكنك تعديل ظهور مهمة خارج نطاقك");
+      }
+      if (parsed.data.visible === "true" && !["approved", "delivered"].includes(task.status)) {
+        throw new Error("لا يمكن نشر المهمة للعميل قبل اعتمادها أو تسليمها");
+      }
+      if (parsed.data.visible === "true" && !parsed.data.clientStatusLabel) {
+        throw new Error("أدخل الحالة المبسطة التي ستظهر للعميل");
+      }
+      await tx.update(tasks).set({
+        clientVisible: parsed.data.visible === "true",
+        clientStatusLabel: parsed.data.visible === "true" ? parsed.data.clientStatusLabel! : null,
+        updatedAt: new Date(),
+      }).where(eq(tasks.id, task.id));
+      await tx.insert(auditLogs).values({
+        actorType: "internal", actorId: session.userId, clientId: task.clientId,
+        entityType: "task", entityId: task.id, action: "update",
+        before: { clientVisible: task.clientVisible, clientStatusLabel: task.clientStatusLabel },
+        after: { clientVisible: parsed.data.visible === "true", clientStatusLabel: parsed.data.clientStatusLabel ?? null },
+      });
     });
-  });
+  } catch {
+    redirect(`/tasks/${parsed.data.taskId}?error=visibility`);
+  }
   revalidatePath("/tasks");
   revalidatePath(`/tasks/${parsed.data.taskId}`);
   revalidatePath("/portal");
