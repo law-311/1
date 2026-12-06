@@ -3,10 +3,10 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, desc, eq, ilike, isNull, or } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@platform/db/client";
-import { auditLogs, clients } from "@platform/db/schema";
+import { auditLogs, clientUsers, clients, sessions } from "@platform/db/schema";
 import { getInternalSession } from "@/lib/auth";
 import { requirePermission } from "@platform/auth/permissions";
 import { withTenantScope } from "@platform/db/tenant";
@@ -112,7 +112,16 @@ export async function archiveClient(formData: FormData) {
   const [before] = await withTenantScope(db, { userType: "internal" }, (tx) => tx.select().from(clients).where(and(eq(clients.id, id), isNull(clients.deletedAt))).limit(1));
   if (!before) redirect("/clients?error=not-found");
   await withTenantScope(db, { userType: "internal" }, async (tx) => {
-    await tx.update(clients).set({ deletedAt: new Date(), updatedAt: new Date() }).where(eq(clients.id, id));
+    const archivedAt = new Date();
+    const accountRows = await tx.select({ id: clientUsers.id }).from(clientUsers)
+      .where(and(eq(clientUsers.clientId, id), eq(clientUsers.status, "active")));
+    if (accountRows.length) {
+      await tx.update(clientUsers).set({ status: "suspended", updatedAt: archivedAt })
+        .where(inArray(clientUsers.id, accountRows.map((account) => account.id)));
+      await tx.update(sessions).set({ revokedAt: archivedAt })
+        .where(and(eq(sessions.userType, "client"), inArray(sessions.userId, accountRows.map((account) => account.id)), isNull(sessions.revokedAt)));
+    }
+    await tx.update(clients).set({ deletedAt: archivedAt, updatedAt: archivedAt }).where(eq(clients.id, id));
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId, entityType: "client",
       entityId: id, action: "delete", before: { code: before.code, legalNameAr: before.legalNameAr },
