@@ -6,17 +6,22 @@ import { redirect } from "next/navigation";
 import { and, desc, eq, ilike, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@platform/db/client";
-import { auditLogs, clientUsers, clients, sessions } from "@platform/db/schema";
+import { auditLogs, clientUsers, clients, sessions, users } from "@platform/db/schema";
 import { getInternalSession } from "@/lib/auth";
 import { requirePermission } from "@platform/auth/permissions";
 import { withTenantScope } from "@platform/db/tenant";
 
 const clientInput = z.object({
   legalNameAr: z.string().trim().min(2).max(200),
+  legalNameEn: z.string().trim().max(200).optional(),
   tradeName: z.string().trim().min(2).max(200),
   legalForm: z.string().trim().min(2).max(100),
   activity: z.string().trim().max(300).optional(),
   commercialRegNo: z.string().trim().max(80).optional(),
+  commercialRegExpiry: z.string().refine((v) => !v || !Number.isNaN(Date.parse(`${v}T00:00:00Z`))).optional(),
+  clientSince: z.string().refine((v) => !v || !Number.isNaN(Date.parse(`${v}T00:00:00Z`))).optional(),
+  accountManagerId: z.union([z.string().uuid(), z.literal("")]).optional(),
+  servicesSummary: z.string().trim().max(3000).optional(),
   taxRegNo: z.string().trim().max(80).optional(),
   vatRegNo: z.string().trim().max(80).optional(),
   phone: z.string().trim().max(40).optional(),
@@ -43,13 +48,19 @@ export async function createClient(formData: FormData) {
   if (!parsed.success) redirect("/clients/new?error=validation");
 
   const data = parsed.data;
+  if (data.accountManagerId) {
+    const [manager] = await withTenantScope(db, { userType: "internal" }, (tx) => tx.select({ id: users.id }).from(users).where(and(eq(users.id, data.accountManagerId!), eq(users.status, "active"))).limit(1));
+    if (!manager) redirect("/clients/new?error=manager");
+  }
   const id = randomUUID();
   const code = `CL-${new Date().getFullYear()}-${id.slice(0, 8).toUpperCase()}`;
   await withTenantScope(db, { userType: "internal" }, async (tx) => {
     await tx.insert(clients).values({
-      id, code, legalNameAr: data.legalNameAr, tradeName: data.tradeName,
+      id, code, legalNameAr: data.legalNameAr, legalNameEn: optional(data.legalNameEn), tradeName: data.tradeName,
       legalForm: data.legalForm, activity: optional(data.activity),
-      commercialRegNo: optional(data.commercialRegNo), taxRegNo: optional(data.taxRegNo),
+      commercialRegNo: optional(data.commercialRegNo), commercialRegExpiry: optional(data.commercialRegExpiry),
+      clientSince: optional(data.clientSince), accountManagerId: optional(data.accountManagerId),
+      servicesSummary: optional(data.servicesSummary), taxRegNo: optional(data.taxRegNo),
       vatRegNo: optional(data.vatRegNo), taxCardNo: optional(data.taxCardNo),
       taxOffice: optional(data.taxOffice), phone: optional(data.phone),
       email: optional(data.email), website: optional(data.website),
@@ -79,10 +90,16 @@ export async function updateClient(id: string, formData: FormData) {
   if (!before) redirect("/clients?error=not-found");
 
   const data = parsed.data;
+  if (data.accountManagerId) {
+    const [manager] = await withTenantScope(db, { userType: "internal" }, (tx) => tx.select({ id: users.id }).from(users).where(and(eq(users.id, data.accountManagerId!), eq(users.status, "active"))).limit(1));
+    if (!manager) redirect(`/clients/${id}/edit?error=manager`);
+  }
   await withTenantScope(db, { userType: "internal" }, async (tx) => {
     await tx.update(clients).set({
-      legalNameAr: data.legalNameAr, tradeName: data.tradeName, legalForm: data.legalForm,
+      legalNameAr: data.legalNameAr, legalNameEn: optional(data.legalNameEn), tradeName: data.tradeName, legalForm: data.legalForm,
       activity: optional(data.activity), commercialRegNo: optional(data.commercialRegNo),
+      commercialRegExpiry: optional(data.commercialRegExpiry), clientSince: optional(data.clientSince),
+      accountManagerId: optional(data.accountManagerId), servicesSummary: optional(data.servicesSummary),
       taxRegNo: optional(data.taxRegNo), vatRegNo: optional(data.vatRegNo),
       taxCardNo: optional(data.taxCardNo), taxOffice: optional(data.taxOffice),
       phone: optional(data.phone), email: optional(data.email), website: optional(data.website),
@@ -94,8 +111,8 @@ export async function updateClient(id: string, formData: FormData) {
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId, entityType: "client",
       entityId: id, action: "update",
-      before: { legalNameAr: before.legalNameAr, tradeName: before.tradeName, status: before.status },
-      after: { legalNameAr: data.legalNameAr, tradeName: data.tradeName, status: data.status || before.status },
+      before: { legalNameAr: before.legalNameAr, legalNameEn: before.legalNameEn, tradeName: before.tradeName, status: before.status, commercialRegExpiry: before.commercialRegExpiry, clientSince: before.clientSince, accountManagerId: before.accountManagerId, servicesSummary: before.servicesSummary },
+      after: { legalNameAr: data.legalNameAr, legalNameEn: optional(data.legalNameEn), tradeName: data.tradeName, status: data.status || before.status, commercialRegExpiry: optional(data.commercialRegExpiry), clientSince: optional(data.clientSince), accountManagerId: optional(data.accountManagerId), servicesSummary: optional(data.servicesSummary) },
     });
   });
   revalidatePath("/clients");
