@@ -140,6 +140,7 @@ export async function assignTask(formData: FormData) {
   }).safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success || parsed.data.assigneeId === parsed.data.reviewerId) redirect("/tasks?error=assignment");
 
+  try {
   await withTenantScope(db, { userType: "internal" }, async (tx) => {
     const [task] = await tx.select().from(tasks).where(eq(tasks.id, parsed.data.taskId)).limit(1);
     if (!task || !["new", "postponed", "needs_revision"].includes(task.status)) throw new Error("لا يمكن إسناد المهمة في حالتها الحالية");
@@ -164,6 +165,9 @@ export async function assignTask(formData: FormData) {
       after: { status: "assigned", assigneeId: parsed.data.assigneeId, reviewerId: parsed.data.reviewerId },
     });
   });
+  } catch {
+    redirect(`/tasks/${parsed.data.taskId}?error=assignment`);
+  }
   revalidatePath("/tasks");
   revalidatePath(`/tasks/${parsed.data.taskId}`);
   redirect(`/tasks/${parsed.data.taskId}?updated=1`);
