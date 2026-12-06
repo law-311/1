@@ -24,6 +24,27 @@ add("Environment", "Private object storage", ["S3_ENDPOINT", "S3_BUCKET", "S3_AC
     ? "All required S3-compatible storage settings are present; credentials were not displayed."
     : "One or more S3 settings are missing. Document upload/download storage may not be connected.");
 
+const storageConfigured = ["S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"].every((key) => present(env(key)));
+if (storageConfigured) {
+  try {
+    const { S3Client, HeadBucketCommand } = await import("@aws-sdk/client-s3");
+    const client = new S3Client({
+      endpoint: env("S3_ENDPOINT"),
+      region: env("S3_REGION") || "us-east-1",
+      forcePathStyle: env("S3_FORCE_PATH_STYLE") !== "false",
+      credentials: { accessKeyId: env("S3_ACCESS_KEY_ID"), secretAccessKey: env("S3_SECRET_ACCESS_KEY") },
+    });
+    await client.send(new HeadBucketCommand({ Bucket: env("S3_BUCKET") }), { abortSignal: AbortSignal.timeout(10000) });
+    add("Storage", "Private object storage connection", "PASS", "The configured S3-compatible endpoint accepted a bucket access check.");
+    client.destroy();
+  } catch (error) {
+    add("Storage", "Private object storage connection", "FAIL",
+      "Could not verify S3 bucket access. Check endpoint, bucket name, credentials, network access, and bucket permissions. Error type: " + (error instanceof Error ? error.name : "unknown"));
+  }
+} else {
+  add("Storage", "Private object storage connection", "SKIP", "S3 settings are incomplete; no storage connection test was attempted.");
+}
+
 let sql;
 if (present(env("DATABASE_URL"))) {
   try {
