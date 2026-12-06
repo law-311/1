@@ -172,6 +172,7 @@ export async function transitionTask(formData: FormData) {
   });
   if (!parsed.success) redirect("/tasks?error=validation");
   const { taskId, status, note } = parsed.data;
+  if (status === "cancelled" && (!note || note.trim().length < 5)) redirect(`/tasks/${taskId}?error=cancel-reason`);
   const neededPermission = status === "review" ? "tasks.review"
     : status === "approved" ? "tasks.approve"
     : status === "delivered" ? "tasks.deliver"
@@ -197,7 +198,6 @@ export async function transitionTask(formData: FormData) {
       }
     }
     if (status === "delivered" && task.status !== "approved") throw new Error("لا يمكن تسليم مهمة قبل اعتمادها");
-    if (status === "cancelled" && (!note || note.trim().length < 5)) throw new Error("يجب تسجيل سبب الإلغاء");
     await tx.update(tasks).set({
       status, completedAt: status === "delivered" ? new Date() : task.completedAt,
       updatedAt: new Date(),
@@ -234,12 +234,15 @@ export async function setTaskPortalVisibility(formData: FormData) {
     clientStatusLabel: emptyToUndefined(formData.get("clientStatusLabel")),
   });
   if (!parsed.success) redirect("/tasks?error=validation");
+  const [currentTask] = await withTenantScope(db, { userType: "internal" }, (tx) =>
+    tx.select({ id: tasks.id, status: tasks.status }).from(tasks).where(eq(tasks.id, parsed.data.taskId)).limit(1));
+  if (!currentTask) redirect("/tasks?error=not-found");
+  if (parsed.data.visible === "true" && !["approved", "delivered"].includes(currentTask.status)) {
+    redirect(`/tasks/${parsed.data.taskId}?error=approval-required`);
+  }
   await withTenantScope(db, { userType: "internal" }, async (tx) => {
     const [task] = await tx.select().from(tasks).where(eq(tasks.id, parsed.data.taskId)).limit(1);
     if (!task) throw new Error("المهمة غير موجودة");
-    if (parsed.data.visible === "true" && !["approved", "delivered"].includes(task.status)) {
-      throw new Error("لا يمكن إظهار المهمة للعميل قبل اعتمادها");
-    }
     if (parsed.data.visible === "true" && !parsed.data.clientStatusLabel) {
       throw new Error("أدخل الحالة المبسطة التي ستظهر للعميل");
     }
