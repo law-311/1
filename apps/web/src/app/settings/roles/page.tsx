@@ -116,6 +116,11 @@ export default async function RolesPage({
                   </div>
                   <span className="text-sm text-slate-500">{selected.size} / {permissionRows.length} صلاحية</span>
                 </div>
+                {selected.size === 0 && !protectedRole && (
+                  <p className="border-b border-amber-100 bg-amber-50 px-5 py-3 text-sm text-amber-800">
+                    هذا الدور بلا صلاحيات حاليًا، لذلك لن يستطيع تنفيذ أي إجراء. اختر الصلاحيات المناسبة واحفظها من النموذج أدناه قبل إسناد الدور لأي موظف.
+                  </p>
+                )}
                 {protectedRole ? (
                   <p className="px-5 py-4 text-sm text-slate-600">الدور المحوري محمي ولا يمكن تعديل صلاحياته من هذه الشاشة لضمان عدم فقدان صلاحية الإدارة العليا.</p>
                 ) : (
