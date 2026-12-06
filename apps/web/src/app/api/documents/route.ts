@@ -2,16 +2,15 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { sql } from "drizzle-orm";
-import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { db } from "@platform/db/client";
-import { auditLogs, clients, documentVersions, documents } from "@platform/db/schema";
+import { auditLogs, clients, documentVersions, documents, telegramFileRefs } from "@platform/db/schema";
 import { requirePermission } from "@platform/auth/permissions";
 import { getInternalSession } from "@/lib/auth";
 import { withTenantScope } from "@platform/db/tenant";
 import {
-  cleanOriginalName, getObjectStorage, makeStorageKey, MAX_DOCUMENT_BYTES,
-  sha256Hex, verifyDocumentBytes,
+  cleanOriginalName, MAX_DOCUMENT_BYTES, sha256Hex, verifyDocumentBytes,
 } from "@/lib/document-storage";
+import { getTelegramConfig, telegramSendDocument } from "@/lib/telegram";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -94,18 +93,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "نوع الملف غير مدعوم أو أن محتواه لا يطابق امتداده. المسموح PDF وJPG وPNG وDOCX وXLSX." }, { status: 415 });
   }
   const checksum = sha256Hex(bytes);
-  const storageKey = makeStorageKey(clientId, category, verified.extension);
-  let storage: ReturnType<typeof getObjectStorage>;
-  try { storage = getObjectStorage(); }
-  catch { return NextResponse.json({ error: "تخزين الملفات غير مهيأ. راجع إعدادات S3." }, { status: 503 }); }
-
+  let telegramFile: Awaited<ReturnType<typeof telegramSendDocument>>;
   try {
-    await storage.client.send(new PutObjectCommand({
-      Bucket: storage.bucket, Key: storageKey, Body: bytes, ContentLength: bytes.length,
-      ContentType: verified.mimeType, Metadata: { sha256: checksum },
-    }));
+    getTelegramConfig();
+    telegramFile = await telegramSendDocument({
+      bytes,
+      fileName: originalName,
+      mimeType: verified.mimeType,
+      caption: "مستند: " + title + " | التصنيف: " + category + " | العميل: " + clientId,
+    });
   } catch {
-    return NextResponse.json({ error: "فشل حفظ الملف في مخزن المستندات" }, { status: 502 });
+    return NextResponse.json({ error: "تعذر إرسال الملف إلى قناة Telegram. تحقق من اتصال البوت وصلاحية النشر وحجم الملف." }, { status: 502 });
   }
 
   const documentId = documentIdValue || randomUUID();
@@ -134,10 +132,21 @@ export async function POST(request: Request) {
         });
       }
       await tx.insert(documentVersions).values({
-        id: versionId, documentId, versionNo, storageKey, originalName,
+        id: versionId, documentId, versionNo, storageKey: "telegram:" + telegramFile.fileId, originalName,
         mimeType: verified.mimeType, byteSize: bytes.length, checksum, uploadedBy: session.userId,
       });
       await tx.update(documents).set({ currentVersionId: versionId, updatedAt: new Date() }).where(eq(documents.id, documentId));
+      await tx.insert(telegramFileRefs).values({
+        documentVersionId: versionId,
+        chatId: getTelegramConfig().chatId,
+        messageId: telegramFile.messageId,
+        fileId: telegramFile.fileId,
+        fileUniqueId: telegramFile.fileUniqueId,
+        fileName: telegramFile.fileName,
+        mimeType: telegramFile.mimeType,
+        fileSize: telegramFile.fileSize,
+        checksum,
+      });
       await tx.insert(auditLogs).values({
         actorType: "internal", actorId: session.userId, clientId,
         entityType: "document", entityId: documentId, action: existing ? "update" : "create",
@@ -145,12 +154,8 @@ export async function POST(request: Request) {
       });
       return { documentId, versionId, versionNo };
     });
-    return NextResponse.json({ ok: true, ...result });
+    return NextResponse.json({ ok: true, storage: "telegram", ...result });
   } catch (error) {
-    try {
-      const { DeleteObjectCommand } = await import("@aws-sdk/client-s3");
-      await storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: storageKey }));
-    } catch { /* An orphaned private object can be cleaned up by storage maintenance. */ }
     if (error instanceof Error && error.message === "DOCUMENT_NOT_FOUND") {
       return NextResponse.json({ error: "المستند غير موجود لهذا العميل" }, { status: 404 });
     }
