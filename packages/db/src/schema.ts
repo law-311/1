@@ -1,6 +1,6 @@
 import {
   pgTable, pgEnum, uuid, text, varchar, boolean, timestamp, date, integer,
-  numeric, jsonb, uniqueIndex, index, primaryKey,
+  numeric, bigint, jsonb, uniqueIndex, index, primaryKey,
 } from "drizzle-orm/pg-core";
 
 const timestamps = {
@@ -228,6 +228,46 @@ export const documentVersions = pgTable("document_versions", {
   uploadedBy: uuid("uploaded_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("document_versions_no_unique").on(t.documentId, t.versionNo)]);
+
+export const telegramFileRefs = pgTable("telegram_file_refs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  documentVersionId: uuid("document_version_id").notNull().unique().references(() => documentVersions.id, { onDelete: "restrict" }),
+  chatId: text("chat_id").notNull(),
+  messageId: bigint("message_id", { mode: "number" }).notNull(),
+  fileId: text("file_id").notNull(),
+  fileUniqueId: text("file_unique_id").notNull(),
+  fileName: text("file_name").notNull(),
+  mimeType: text("mime_type").notNull(),
+  fileSize: bigint("file_size", { mode: "number" }).notNull(),
+  checksum: text("checksum").notNull(),
+  syncStatus: text("sync_status").notNull().default("synced"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("telegram_file_refs_message_unique").on(t.chatId, t.messageId),
+  index("telegram_file_refs_unique_file_idx").on(t.fileUniqueId),
+]));
+
+export const telegramInbox = pgTable("telegram_inbox", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  chatId: text("chat_id").notNull(),
+  messageId: bigint("message_id", { mode: "number" }).notNull(),
+  fileId: text("file_id").notNull(),
+  fileUniqueId: text("file_unique_id").notNull(),
+  fileName: text("file_name").notNull(),
+  mimeType: text("mime_type").notNull(),
+  fileSize: bigint("file_size", { mode: "number" }).notNull(),
+  caption: text("caption"),
+  messageDate: timestamp("message_date", { withTimezone: true }),
+  rawUpdate: jsonb("raw_update").notNull(),
+  status: text("status").notNull().default("pending_review"),
+  documentId: uuid("document_id").references(() => documents.id, { onDelete: "set null" }),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  processedAt: timestamp("processed_at", { withTimezone: true }),
+}, (t) => [
+  uniqueIndex("telegram_inbox_message_unique").on(t.chatId, t.messageId),
+  index("telegram_inbox_status_received_idx").on(t.status, t.receivedAt),
+  index("telegram_inbox_unique_file_idx").on(t.fileUniqueId),
+]);
 
 export const sessions = pgTable("sessions", {
   id: uuid("id").defaultRandom().primaryKey(),
