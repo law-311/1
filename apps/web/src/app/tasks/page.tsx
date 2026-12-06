@@ -65,6 +65,11 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     validation: "راجع الحقول المطلوبة وتأكد من صحة البيانات.",
     assignment: "يجب تحديد المنفذ والمراجع معًا.",
     "self-review": "لا يجوز أن يكون منفذ المهمة هو مراجعها.",
+    "assignment-department": "تعذر الإسناد: يجب اختيار منفذ ومراجع نشطين ومحددي القسم، ومن القسم المختار للمهمة.",
+    "service-department": "القسم المختار لا يطابق القسم المحدد للخدمة في العقد.",
+    "contract-date": "العقد المحدد غير سارٍ في تاريخ إنشاء المهمة.",
+    "related-record": "العميل أو القسم أو الخدمة التعاقدية غير صالحة أو غير نشطة.",
+    save: "تعذر إنشاء المهمة بسبب تعارض في البيانات أو علاقة غير صالحة. راجع العميل والعقد والقسم والموظفين ثم أعد المحاولة.",
   };
   return <main className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-7xl">
     <Link href="/dashboard" className="text-sm text-[var(--blue)]">← لوحة التحكم</Link>
