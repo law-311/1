@@ -11,6 +11,12 @@ import { getInternalSession } from "@/lib/auth";
 import { requirePermission } from "@platform/auth/permissions";
 import { withTenantScope } from "@platform/db/tenant";
 
+const validDate = z.string().refine((value) => {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+});
+
 const contractInput = z.object({
   clientId: z.string().uuid(),
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -45,9 +51,11 @@ export async function createContract(formData: FormData) {
   if (selectedServices.some((service) => service === null)) redirect("/contracts/new?error=validation");
   const [client] = await withTenantScope(db, { userType: "internal" }, (tx) => tx.select({ id: clients.id, code: clients.code }).from(clients)
     .where(and(eq(clients.id, v.clientId), isNull(clients.deletedAt))).limit(1));
-  const availableServices = await db.select({ id: services.id }).from(services)
-    .where(and(eq(services.isActive, true), inArray(services.id, serviceIds)));
+  const availableServices = await withTenantScope(db, { userType: "internal" }, (tx) => tx.select({ id: services.id }).from(services)
+    .where(and(eq(services.isActive, true), inArray(services.id, serviceIds))));
   if (!client || availableServices.length !== serviceIds.length) redirect("/contracts/new?error=selection");
+  const calculatedFees = selectedServices.reduce((total, service) => total + Number(service!.feeAmount), 0);
+  if (Math.abs(calculatedFees - v.feesAmount) > 0.005) redirect("/contracts/new?error=fees");
   const id = randomUUID();
   const contractNo = `CTR-${new Date().getFullYear()}-${id.slice(0, 8).toUpperCase()}`;
   await withTenantScope(db, { userType: "internal" }, async (tx) => {
