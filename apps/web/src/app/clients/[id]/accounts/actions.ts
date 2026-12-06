@@ -75,6 +75,12 @@ export async function setPortalAccountStatus(clientId: string, formData: FormDat
   if (!db) throw new Error("قاعدة البيانات غير متصلة");
   const accountId = z.string().uuid().parse(formData.get("accountId"));
   const status = z.enum(["active", "suspended"]).parse(formData.get("status"));
+  if (status === "active") {
+    const [client] = await withTenantScope(db, { userType: "internal" }, (tx) =>
+      tx.select({ id: clients.id }).from(clients)
+        .where(and(eq(clients.id, clientId), isNull(clients.deletedAt))).limit(1));
+    if (!client) redirect(`/clients/${clientId}/accounts?error=archived`);
+  }
   const rows = await withTenantScope(db, { userType: "internal" }, (tx) =>
     tx.update(clientUsers).set({ status, updatedAt: new Date() })
       .where(and(eq(clientUsers.id, accountId), eq(clientUsers.clientId, clientId)))
