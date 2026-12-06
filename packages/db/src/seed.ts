@@ -4,7 +4,7 @@ import { normalizeDatabaseUrl } from "./connection";
 const url = normalizeDatabaseUrl(process.env.DATABASE_URL);
 if (!url) throw new Error("DATABASE_URL is required");
 
-const sql = postgres(url, { max: 1 });
+const sql = postgres(url, { max: 1, ssl: "require" });
 const departments = [
   ["legal", "القسم القانوني"], ["accounting", "القسم المحاسبي"],
   ["tax", "القسم الضريبي"], ["admin", "الإدارة"], ["visits", "الزيارات"],
