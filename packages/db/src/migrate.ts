@@ -19,7 +19,7 @@ if (migrationFiles.length === 0) {
   throw new Error("No SQL migration files were found.");
 }
 
-const sql = postgres(connectionString, { max: 1, prepare: false });
+const sql = postgres(connectionString, { max: 1, prepare: false, ssl: "require" });
 try {
   await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(7311042026)`;
