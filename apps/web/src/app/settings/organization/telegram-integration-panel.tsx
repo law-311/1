@@ -38,7 +38,7 @@ export function TelegramIntegrationPanel() {
         setDetails(result.integration ?? null);
         setMessage("تم التحقق من اتصال البوت والقناة وصلاحية الإدارة.");
       } else {
-        setMessage("تم تسجيل Webhook لدى Telegram بنجاح. استقبال الملفات الجديدة أصبح مفعّلًا.");
+        setMessage("تم تسجيل عنوان Webhook لدى Telegram. لكن استقبال الملفات وتسجيلها في قاعدة البيانات لن يكتمل قبل تطبيق ترحيل 0010 واختبار صندوق المراجعة.");
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "حدث خطأ غير متوقع.");
@@ -51,7 +51,7 @@ export function TelegramIntegrationPanel() {
     <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="text-xl font-bold text-[var(--navy)]">تكامل Telegram للمستندات</h2>
       <p className="mt-2 text-sm leading-7 text-slate-600">
-        تحقق من البوت والقناة، ثم سجّل عنوان Webhook لاستقبال بيانات الملفات الجديدة المنشورة في القناة.
+        تحقق من البوت والقناة، وسجّل عنوان Webhook بعد تجهيز قاعدة البيانات بترحيل Telegram واختبار مسار الاستقبال.
         لا يؤدي هذا الإعداد إلى نقل ملفات التخزين الحالية أو إيقاف S3.
       </p>
       <div className="mt-4 flex flex-wrap gap-3">
@@ -86,7 +86,7 @@ export function TelegramIntegrationPanel() {
         </dl>
       )}
       <p className="mt-4 text-xs leading-6 text-amber-700">
-        ملاحظة: التفعيل يستقبل بيانات الملفات الجديدة في صندوق مراجعة داخلي فقط؛ ولا ينشرها تلقائيًا للعملاء أو ينزّل محتواها حتى اكتمال مسار المعالجة والمراجعة.
+        ملاحظة: تسجيل Webhook وحده لا يثبت اكتمال الاستقبال. يلزم تطبيق ترحيل 0010 أولًا؛ وبعد ذلك تُحفظ الملفات الواردة في صندوق مراجعة داخلي ولا تُنشر تلقائيًا للعملاء.
       </p>
     </section>
   );
