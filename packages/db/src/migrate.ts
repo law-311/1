@@ -11,6 +11,7 @@ if (!connectionString) {
 }
 
 const migrationsDirectory = fileURLToPath(new URL("../drizzle/", import.meta.url));
+// Only numbered .sql files are automatic migrations. Files ending in .sql.pending are deliberately deferred.
 const migrationFiles = (await readdir(migrationsDirectory))
   .filter((name) => /^\d{4}_[a-z0-9_-]+\.sql$/i.test(name))
   .sort();
