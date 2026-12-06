@@ -27,7 +27,7 @@ export async function updateClientRequest(formData:FormData) {
     if(assignedTo) {
       const [assignee]=await tx.select({id:users.id,departmentCode:departments.code})
         .from(users).innerJoin(departments,eq(users.departmentId,departments.id))
-        .where(and(eq(users.id,assignedTo),eq(users.status,"active"))).limit(1);
+        .where(and(eq(users.id,assignedTo),eq(users.status,"active"),eq(departments.isActive,true))).limit(1);
       if(!assignee || (current.department!=="general" && assignee.departmentCode!==current.department)) {
         throw new Error("الموظف المحدد غير نشط أو لا يتبع القسم المختص");
       }
