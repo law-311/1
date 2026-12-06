@@ -6,6 +6,7 @@ import { departments, organizations, users } from "@platform/db/schema";
 import { db } from "@platform/db/client";
 import { getInternalSession } from "@/lib/auth";
 import { createDepartment, saveOrganizationSettings, updateDepartment } from "./actions";
+import { TelegramIntegrationPanel } from "./telegram-integration-panel";
 
 const months = [
   "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
@@ -48,6 +49,8 @@ export default async function OrganizationSettingsPage({
           <h1 className="text-3xl font-bold text-[var(--navy)]">بيانات المؤسسة والأقسام</h1>
           <p className="mt-2 text-sm leading-7 text-slate-600">إعداد بيانات المكتب والسنة المالية والعملة، وإدارة الأقسام وربط مدير كل قسم بالموظف المسجل في النظام.</p>
         </header>
+
+        {canManageOrganization && <TelegramIntegrationPanel />}
 
         {query.error && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           {query.error === "department-duplicate" ? "رمز القسم مستخدم بالفعل." : query.error === "manager" ? "يجب أن يكون مدير القسم موظفًا نشطًا ومُسندًا إلى القسم نفسه." : query.error === "manager-reassign" ? "يجب تعيين مدير آخر للقسم قبل نقل هذا الموظف إلى قسم مختلف." : "تعذر حفظ البيانات. راجع الحقول المطلوبة وحاول مرة أخرى."}
