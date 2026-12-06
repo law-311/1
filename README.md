@@ -480,3 +480,14 @@
 - لم تُحذف بيانات أو تُنشأ حسابات جديدة في هذه الدفعة.
 
 **النتيجة:** أُغلق تحذير أمني محدد في دوال قاعدة البيانات وتأكدت إزالته من Security Advisor. لا تعني هذه المعالجة اكتمال اختبار قبول النظام أو جاهزية المستندات وTelegram للإنتاج.
+## استكمال معالجة تحذيرات قاعدة البيانات — 2026-12-06
+
+- أضيف ترحيل `packages/db/drizzle/0009_tenant_rls_initplans.sql`، وطُبق على Supabase باسم `optimize_tenant_rls_initplans`. حُولت قراءات `current_setting()` داخل 16 سياسة RLS إلى تعبيرات scalar subquery، مع الإبقاء على شروط المستخدم الداخلي والعميل ونطاق العميل وقيود النشر كما هي. أعاد Performance Advisor عدم وجود تحذير `auth_rls_initplan`.
+- أضيف ترحيل `packages/db/drizzle/0009_fk_supporting_indexes.sql`، وطُبق باسم `add_foreign_key_supporting_indexes`. أنشأ 26 فهرسًا على أعمدة المفاتيح الأجنبية التي حددها Advisor؛ أكد استعلام `pg_indexes` وجود الفهارس الـ26، واختفى تحذير `unindexed_foreign_keys`.
+- بعد التحسينات، بقيت ملاحظات Performance Advisor: 60 ملاحظة `multiple_permissive_policies` ناتجة عن تعدد سياسات الوصول المسموح بها، و42 ملاحظة `unused_index`. لا تُدمج سياسات العميل والموظف ولا تُحذف فهارس لمجرد عدم ظهور استخدام لها قبل مراجعة سلوك الصلاحيات وخطط الاستعلام ووجود حركة إنتاجية كافية.
+- بقيت 11 ملاحظة معلوماتية `rls_enabled_no_policy` على جداول داخلية محجوبة عمدًا عن الوصول المباشر؛ لم تُضف سياسات عامة ولم يُخفف عزل قاعدة البيانات.
+- أسماء الترحيلات المطبقة على Supabase بعد الدفعة: `secure_department_manager_function_search_path` و`optimize_tenant_rls_initplans` و`add_foreign_key_supporting_indexes`. ملفات SQL المقابلة موجودة في مجلد `packages/db/drizzle/` بترتيب يسبق ترحيل Telegram المؤجل.
+- لم تُطبق ترحيل Telegram `0010_telegram_document_metadata.sql`، ولم يُنشأ فرع Supabase مدفوع، ولم تُعدّل أقسام الموظفين.
+- ما زالت متغيرات S3 الثلاثة الأساسية غير موجودة في Vercel Production؛ لذلك لا يمكن اعتبار رفع أو تنزيل الملفات قد اختُبر. يجب إضافتها من لوحة Vercel بواسطة مسؤول المشروع ثم إعادة النشر.
+
+**نتيجة هذه الدفعة:** اختفت تحذيرات `function_search_path_mutable` و`auth_rls_initplan` و`unindexed_foreign_keys` من فحوص Supabase بعد تطبيق الإصلاحات والتحقق منها. تبقى مراجعة `multiple_permissive_policies` واختبارات قبول التخزين وTelegram ضمن الأعمال المفتوحة.
