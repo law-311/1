@@ -115,7 +115,8 @@ export async function createTask(formData: FormData) {
       entityType: "task", entityId: id, action: "create",
       after: { taskNo, status, contractId: serviceLink.contractId, assigneeId: data.assigneeId ?? null, reviewerId: data.reviewerId ?? null },
     });
-  });  } catch (error) {
+  });
+  } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message.includes("منفذ ومراجع") || message.includes("موظفين نشطين")) {
       redirect("/tasks?error=assignment-department");
