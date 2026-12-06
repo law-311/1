@@ -1,6 +1,7 @@
 import postgres from "postgres";
+import { normalizeDatabaseUrl } from "./connection";
 
-const url = process.env.DATABASE_URL;
+const url = normalizeDatabaseUrl(process.env.DATABASE_URL);
 if (!url) throw new Error("DATABASE_URL is required");
 
 const sql = postgres(url, { max: 1 });
