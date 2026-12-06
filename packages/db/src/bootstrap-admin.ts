@@ -38,7 +38,7 @@ try {
     await tx`
       INSERT INTO audit_logs (actor_type, actor_id, actor_name, entity_type, entity_id, action, after)
       VALUES ('system', ${user.id}, 'bootstrap', 'user', ${user.id}, 'create',
-        jsonb_build_object('email', ${email}, 'role', 'super_admin', 'must_change_password', true))
+        jsonb_build_object('email', ${email}::text, 'role', 'super_admin', 'must_change_password', true))
     `;
   });
   process.stdout.write("Initial super administrator created. Change the temporary password at first login and remove bootstrap secrets.\n");
