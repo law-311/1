@@ -68,14 +68,32 @@ function inspectOfficeContainer(bytes: Buffer, kind: "docx" | "xlsx"): boolean {
 
 export async function verifyDocumentBytes(bytes: Buffer, originalName: string): Promise<VerifiedDocumentType | null> {
   const extension = originalName.toLowerCase().split(".").pop();
+  if (bytes.length < 8) return null;
   const detected = await fileTypeFromBuffer(bytes);
-  if (extension === "pdf" && detected?.mime === "application/pdf") return { extension: "pdf", mimeType: "application/pdf" };
-  if ((extension === "jpg" || extension === "jpeg") && detected?.mime === "image/jpeg") return { extension: "jpg", mimeType: "image/jpeg" };
-  if (extension === "png" && detected?.mime === "image/png") return { extension: "png", mimeType: "image/png" };
-  if (extension === "docx" && detected?.ext === "zip" && inspectOfficeContainer(bytes, "docx")) {
+
+  // PDF headers are permitted within the first 1,024 bytes by the file format.
+  // Requiring the closing marker as well avoids accepting arbitrary text renamed to .pdf.
+  const pdfHeader = bytes.subarray(0, Math.min(bytes.length, 1024)).includes(Buffer.from("%PDF-"));
+  const pdfTail = bytes.subarray(Math.max(0, bytes.length - 2048)).includes(Buffer.from("%%EOF"));
+  if (extension === "pdf" && (detected?.mime === "application/pdf" || (pdfHeader && pdfTail))) {
+    return { extension: "pdf", mimeType: "application/pdf" };
+  }
+
+  const jpegSignature = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if ((extension === "jpg" || extension === "jpeg") && (detected?.mime === "image/jpeg" || jpegSignature)) {
+    return { extension: "jpg", mimeType: "image/jpeg" };
+  }
+  const pngSignature = bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (extension === "png" && (detected?.mime === "image/png" || pngSignature)) {
+    return { extension: "png", mimeType: "image/png" };
+  }
+
+  const zipSignature = bytes[0] === 0x50 && bytes[1] === 0x4b
+    && [0x03, 0x05, 0x07].includes(bytes[2]) && [0x04, 0x06, 0x08].includes(bytes[3]);
+  if (extension === "docx" && (detected?.ext === "zip" || zipSignature) && inspectOfficeContainer(bytes, "docx")) {
     return { extension: "docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
   }
-  if (extension === "xlsx" && detected?.ext === "zip" && inspectOfficeContainer(bytes, "xlsx")) {
+  if (extension === "xlsx" && (detected?.ext === "zip" || zipSignature) && inspectOfficeContainer(bytes, "xlsx")) {
     return { extension: "xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
   }
   return null;
