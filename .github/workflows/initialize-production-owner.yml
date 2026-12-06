@@ -17,12 +17,12 @@ jobs:
     steps:
       - name: Validate required secrets
         env:
-          DATABASE_URL: \${{ secrets.SUPABASE_DATABASE_URL }}
-          ADMIN_PASSWORD: \${{ secrets.INITIAL_ADMIN_PASSWORD }}
+          DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
+          ADMIN_PASSWORD: ${{ secrets.INITIAL_ADMIN_PASSWORD }}
         run: |
           test -n "$DATABASE_URL" || { echo "::error::Missing SUPABASE_DATABASE_URL repository secret"; exit 1; }
           test -n "$ADMIN_PASSWORD" || { echo "::error::Missing INITIAL_ADMIN_PASSWORD repository secret"; exit 1; }
-          test "\${#ADMIN_PASSWORD}" -ge 12 || { echo "::error::INITIAL_ADMIN_PASSWORD must be at least 12 characters"; exit 1; }
+          test "${#ADMIN_PASSWORD}" -ge 12 || { echo "::error::INITIAL_ADMIN_PASSWORD must be at least 12 characters"; exit 1; }
 
       - uses: actions/checkout@v4
 
@@ -37,12 +37,12 @@ jobs:
       - name: Seed reference data
         run: npm run db:seed
         env:
-          DATABASE_URL: \${{ secrets.SUPABASE_DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
 
       - name: Create the initial owner account
         run: npm run db:bootstrap-admin
         env:
-          DATABASE_URL: \${{ secrets.SUPABASE_DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
           ADMIN_EMAIL: alih303200@gmail.com
           ADMIN_NAME: مدير النظام
-          ADMIN_PASSWORD: \${{ secrets.INITIAL_ADMIN_PASSWORD }}
+          ADMIN_PASSWORD: ${{ secrets.INITIAL_ADMIN_PASSWORD }}
