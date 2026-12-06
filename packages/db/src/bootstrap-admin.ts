@@ -14,7 +14,7 @@ if (password.length < 12 || password.length > 128) {
   throw new Error("ADMIN_PASSWORD must contain between 12 and 128 characters.");
 }
 
-const sql = postgres(url, { max: 1, prepare: false });
+const sql = postgres(url, { max: 1, prepare: false, ssl: "require" });
 try {
   await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext('platform-initial-admin-bootstrap'))`;
