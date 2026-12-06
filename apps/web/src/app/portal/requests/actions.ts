@@ -58,14 +58,15 @@ export async function replyToClientRequest(formData: FormData) {
       .from(clientRequests).where(and(eq(clientRequests.id,requestId),eq(clientRequests.clientId,session.clientId))).limit(1);
     if (!request || request.status==="closed") return;
     await tx.insert(clientRequestMessages).values({requestId,authorType:"client",authorId:session.userId,body});
-    await tx.update(clientRequests).set({status:"new",updatedAt:new Date()})
+    await tx.update(clientRequests).set({status:"in_progress",closedAt:null,updatedAt:new Date()})
       .where(and(eq(clientRequests.id,requestId),eq(clientRequests.clientId,session.clientId)));
     await tx.insert(auditLogs).values({
       actorType:"client",actorId:session.userId,clientId:session.clientId,
       entityType:"client_request",entityId:requestId,action:"update",
-      after:{messageAdded:true},
+      before:{status:request.status},after:{status:"in_progress",messageAdded:true},
     });
   });
   revalidatePath("/portal/requests");
+  revalidatePath("/requests");
   redirect("/portal/requests?replied=1");
 }
