@@ -12,15 +12,15 @@ import { requirePermission } from "@platform/auth/permissions";
 import { withTenantScope } from "@platform/db/tenant";
 
 const validDate = z.string().refine((value) => {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00.000Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 });
 
 const contractInput = z.object({
   clientId: z.string().uuid(),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startDate: validDate,
+  endDate: validDate,
   scopeOfWork: z.string().trim().min(10).max(10000),
   deliverables: z.string().trim().max(5000).optional(),
   feesAmount: z.coerce.number().finite().min(0).max(999999999999),
