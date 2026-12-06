@@ -1,7 +1,8 @@
 import postgres from "postgres";
+import { normalizeDatabaseUrl } from "./connection";
 import argon2 from "argon2";
 
-const url = process.env.DATABASE_URL;
+const url = normalizeDatabaseUrl(process.env.DATABASE_URL);
 const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
 const name = process.env.ADMIN_NAME?.trim() || "مدير النظام";
 const password = process.env.ADMIN_PASSWORD;
