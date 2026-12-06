@@ -15,7 +15,8 @@
     "bootstrap:admin": "npx tsx packages/db/src/bootstrap-admin.ts",
     "db:migrate": "npx tsx packages/db/src/migrate.ts",
     "db:seed": "npx tsx packages/db/src/seed.ts",
-    "db:bootstrap-admin": "npx tsx packages/db/src/bootstrap-admin.ts"
+    "db:bootstrap-admin": "npx tsx packages/db/src/bootstrap-admin.ts",
+    "diagnose": "node scripts/diagnose.mjs"
   },
   "engines": {
     "node": ">=22.11.0"
