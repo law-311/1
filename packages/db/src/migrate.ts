@@ -3,8 +3,9 @@ import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import postgres from "postgres";
+import { normalizeDatabaseUrl } from "./connection";
 
-const connectionString = process.env.DATABASE_URL;
+const connectionString = normalizeDatabaseUrl(process.env.DATABASE_URL);
 if (!connectionString) {
   throw new Error("DATABASE_URL is required to apply database migrations.");
 }
