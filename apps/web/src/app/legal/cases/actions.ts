@@ -1,7 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, gte, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -75,10 +75,12 @@ export async function addLegalHearing(formData:FormData) {
   if(d.nextHearingDate){
    await tx.insert(legalHearings).values({caseId:c.id,clientId:c.clientId,hearingDate:d.nextHearingDate,court:d.court,
     circuit:d.circuit??null,purpose:"جلسة تالية بعد الإجراء السابق",outcome:"scheduled",createdBy:session.userId});
-   await tx.update(legalCases).set({nextHearingAt:d.nextHearingDate,updatedAt:new Date()}).where(eq(legalCases.id,c.id));
-  } else {
-   await tx.update(legalCases).set({nextHearingAt:null,updatedAt:new Date()}).where(eq(legalCases.id,c.id));
   }
+  const today=new Date().toISOString().slice(0,10);
+  const [nextUpcoming]=await tx.select({hearingDate:legalHearings.hearingDate}).from(legalHearings)
+   .where(and(eq(legalHearings.caseId,c.id),gte(legalHearings.hearingDate,today)))
+   .orderBy(asc(legalHearings.hearingDate)).limit(1);
+  await tx.update(legalCases).set({nextHearingAt:nextUpcoming?.hearingDate??null,updatedAt:new Date()}).where(eq(legalCases.id,c.id));
   await tx.insert(auditLogs).values({actorType:"internal",actorId:session.userId,clientId:c.clientId,
    entityType:"legal_hearing",entityId:hearingId,action:"create",after:{caseId:c.id,hearingDate:d.hearingDate,outcome:d.outcome,nextHearingDate:d.nextHearingDate??null}});
  });
