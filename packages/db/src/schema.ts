@@ -245,7 +245,7 @@ export const telegramFileRefs = pgTable("telegram_file_refs", {
 }, (t) => [
   uniqueIndex("telegram_file_refs_message_unique").on(t.chatId, t.messageId),
   index("telegram_file_refs_unique_file_idx").on(t.fileUniqueId),
-]));
+]);
 
 export const telegramInbox = pgTable("telegram_inbox", {
   id: uuid("id").defaultRandom().primaryKey(),
