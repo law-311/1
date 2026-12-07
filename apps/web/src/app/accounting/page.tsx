@@ -14,6 +14,7 @@ export default async function AccountingHomePage() {
     { href: "/accounting/opening-balances", title: "الأرصدة الافتتاحية", description: "إدخال أرصدة بداية السنة لكل حساب وعملة", permission: "acc.opening_balances.manage" },
     { href: "/accounting/parties", title: "العملاء والموردون", description: "دليل الأطراف المحاسبية لكل عميل", permission: "acc.parties.manage" },
     { href: "/accounting/inventory", title: "الأصناف والمخزون", description: "دليل الأصناف وحركة ورصيد المخزون", permission: "acc.inventory.manage" },
+    { href: "/accounting/mappings", title: "ربط حسابات الفواتير", description: "تحديد حسابات الذمم والإيرادات والضرائب والتحصيل", permission: "acc.coa.manage" },
     { href: "/accounting/accounts", title: "دليل الحسابات", description: "عرض شجرة الحسابات وتصنيفاتها", permission: "acc.entries.view" },
     { href: "/accounting/journals", title: "القيود اليومية", description: "متابعة القيود والمسودات والقيود المرحلة", permission: "acc.entries.view" },
     { href: "/accounting/reports/general-ledger", title: "الأستاذ العام", description: "تفاصيل حركة الحساب والرصيد الجاري", permission: "acc.entries.view" },
