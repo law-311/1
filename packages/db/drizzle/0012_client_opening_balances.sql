@@ -31,6 +31,39 @@ CREATE POLICY client_opening_balances_internal_only ON public.client_opening_bal
   WITH CHECK (current_setting('app.user_type', true) = 'internal');
 REVOKE ALL PRIVILEGES ON TABLE public.client_opening_balances FROM PUBLIC, anon, authenticated;
 
+CREATE FUNCTION public.validate_client_opening_balance()
+RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $
+DECLARE
+  year_status text;
+  account_active boolean;
+  account_postable boolean;
+  account_type text;
+BEGIN
+  SELECT status INTO year_status
+  FROM public.client_fiscal_years
+  WHERE id = NEW.fiscal_year_id AND client_id = NEW.client_id
+  FOR UPDATE;
+  IF year_status IS DISTINCT FROM 'open' THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Opening balances can only be added to an open fiscal year.';
+  END IF;
+
+  SELECT is_active, is_postable, account_type
+    INTO account_active, account_postable, account_type
+  FROM public.client_chart_accounts
+  WHERE id = NEW.account_id AND client_id = NEW.client_id;
+  IF NOT FOUND OR account_active IS DISTINCT FROM true OR account_postable IS DISTINCT FROM true
+     OR account_type NOT IN ('asset', 'liability', 'equity') THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Opening balances require an active postable balance-sheet account owned by the same client.';
+  END IF;
+  RETURN NEW;
+END;
+$;
+CREATE TRIGGER client_opening_balances_validate
+BEFORE INSERT ON public.client_opening_balances
+FOR EACH ROW EXECUTE FUNCTION public.validate_client_opening_balance();
+
 CREATE FUNCTION public.prevent_client_opening_balance_mutation()
 RETURNS trigger LANGUAGE plpgsql
 SET search_path = pg_catalog, public
@@ -56,4 +89,4 @@ WHERE r.code IN ('accountant', 'super_admin')
 ON CONFLICT DO NOTHING;
 
 COMMENT ON TABLE public.client_opening_balances IS
-  'Immutable client opening balances, unique per fiscal year, account and currency; entry batches must balance by currency.';
+  'Immutable client opening balances, unique per fiscal year, account and currency; application inserts must balance by currency.';
