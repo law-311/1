@@ -13,7 +13,7 @@ export default async function InternalUsersPage({
   searchParams: Promise<{ error?: string; created?: string; updated?: string; passwordReset?: string }>;
 }) {
   const session = await getInternalSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/login?login=expired");
   requirePermission(session, "settings.users.manage");
   if (!db) throw new Error("قاعدة البيانات غير متصلة");
 
