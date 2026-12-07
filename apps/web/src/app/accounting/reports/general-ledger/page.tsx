@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
 import { getInternalSession } from "@/lib/auth";
 import { db } from "@platform/db/client";
-import { clients, clientFiscalYears, clientChartAccounts, clientJournalEntries, clientJournalLines } from "@platform/db/schema";
+import { clients, clientFiscalYears, clientChartAccounts, clientJournalEntries, clientJournalLines, clientOpeningBalances } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -22,7 +22,7 @@ export default async function GeneralLedgerPage({ searchParams }: { searchParams
   const currencyCode = filters.currencyCode && /^[A-Za-z]{3}$/.test(filters.currencyCode) ? filters.currencyCode.toUpperCase() : "EGP";
   const options = await withTenantScope(db, { userType: "internal" }, async (tx) => {
     const clientRows = await tx.select({ id: clients.id, code: clients.code, name: clients.tradeName, legalName: clients.legalNameAr }).from(clients).where(eq(clients.status, "active")).orderBy(asc(clients.tradeName));
-    const years = clientId ? await tx.select({ id: clientFiscalYears.id, code: clientFiscalYears.code, name: clientFiscalYears.name }).from(clientFiscalYears).where(eq(clientFiscalYears.clientId, clientId)).orderBy(asc(clientFiscalYears.startDate)) : [];
+    const years = clientId ? await tx.select({ id: clientFiscalYears.id, code: clientFiscalYears.code, name: clientFiscalYears.name, startDate: clientFiscalYears.startDate }).from(clientFiscalYears).where(eq(clientFiscalYears.clientId, clientId)).orderBy(asc(clientFiscalYears.startDate)) : [];
     const accounts = clientId ? await tx.select({ id: clientChartAccounts.id, code: clientChartAccounts.accountCode, name: clientChartAccounts.nameAr }).from(clientChartAccounts).where(and(eq(clientChartAccounts.clientId, clientId), eq(clientChartAccounts.isPostable, true))).orderBy(asc(clientChartAccounts.accountCode)) : [];
     return { clientRows, years, accounts };
   });
@@ -32,7 +32,17 @@ export default async function GeneralLedgerPage({ searchParams }: { searchParams
   }).from(clientJournalLines).innerJoin(clientJournalEntries, eq(clientJournalLines.entryId, clientJournalEntries.id))
     .where(and(eq(clientJournalLines.clientId, clientId), eq(clientJournalLines.accountId, accountId), eq(clientJournalEntries.fiscalYearId, fiscalYearId), eq(clientJournalEntries.status, "posted"), eq(clientJournalEntries.currencyCode, currencyCode)))
     .orderBy(asc(clientJournalEntries.entryDate), asc(clientJournalEntries.entryNo), asc(clientJournalLines.lineNo))) : [];
-  let running = 0n;
+  const opening = clientId && fiscalYearId && accountId ? await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const [row] = await tx.select({ debit: clientOpeningBalances.debit, credit: clientOpeningBalances.credit })
+      .from(clientOpeningBalances).where(and(
+        eq(clientOpeningBalances.clientId, clientId), eq(clientOpeningBalances.fiscalYearId, fiscalYearId),
+        eq(clientOpeningBalances.accountId, accountId), eq(clientOpeningBalances.currencyCode, currencyCode),
+      )).limit(1);
+    return row ?? null;
+  }) : null;
+  const openingDebit = opening ? units(opening.debit) : 0n;
+  const openingCredit = opening ? units(opening.credit) : 0n;
+  let running = openingDebit - openingCredit;
   const movements = rows.map((row) => {
     const debit = units(row.debit), credit = units(row.credit);
     running += debit - credit;
@@ -51,8 +61,8 @@ export default async function GeneralLedgerPage({ searchParams }: { searchParams
       <div className="flex items-end"><button className="w-full rounded-xl bg-[var(--navy)] p-3 font-bold text-white">عرض الأستاذ</button></div>
     </form>
     {clientId && fiscalYearId && accountId ? <section className="mt-6 overflow-hidden rounded-2xl border bg-white">
-      <div className="border-b p-4 text-sm text-slate-600">{movements.length} حركة · العملة {currencyCode} · رصيد ختامي {money(running)}</div>
-      {movements.length===0?<p className="p-10 text-center text-sm text-slate-500">لا توجد حركات مرحلة لهذا الحساب في السنة المختارة.</p>:<div className="overflow-x-auto"><table className="w-full min-w-[850px] text-right text-sm"><thead className="bg-slate-50"><tr><th className="p-3">التاريخ</th><th className="p-3">رقم القيد</th><th className="p-3">البيان</th><th className="p-3">مدين</th><th className="p-3">دائن</th><th className="p-3">الرصيد الجاري</th></tr></thead><tbody>{movements.map((row,index)=><tr key={row.entryNo+":"+index} className="border-t"><td className="p-3">{row.date}</td><td className="p-3 font-mono">{row.entryNo}</td><td className="p-3">{row.lineDescription||row.description}</td><td className="p-3 tabular-nums">{money(row.debit)}</td><td className="p-3 tabular-nums">{money(row.credit)}</td><td className="p-3 tabular-nums font-semibold">{money(row.balance)}</td></tr>)}</tbody><tfoot className="border-t-2 bg-slate-50 font-bold"><tr><td className="p-3" colSpan={3}>الإجمالي</td><td className="p-3">{money(totalDebit)}</td><td className="p-3">{money(totalCredit)}</td><td className="p-3">{money(running)}</td></tr></tfoot></table></div>}
+      <div className="border-b p-4 text-sm text-slate-600">{movements.length} حركة · رصيد افتتاحي {money(openingDebit - openingCredit)} · العملة {currencyCode} · رصيد ختامي {money(running)}</div>
+      {movements.length===0?<p className="p-10 text-center text-sm text-slate-500">لا توجد حركات مرحلة لهذا الحساب في السنة المختارة. {opening ? `الرصيد الافتتاحي: ${money(openingDebit - openingCredit)} ${currencyCode}` : "ولا يوجد رصيد افتتاحي مسجل."}</p>:<div className="overflow-x-auto"><table className="w-full min-w-[850px] text-right text-sm"><thead className="bg-slate-50"><tr><th className="p-3">التاريخ</th><th className="p-3">رقم القيد</th><th className="p-3">البيان</th><th className="p-3">مدين</th><th className="p-3">دائن</th><th className="p-3">الرصيد الجاري</th></tr></thead><tbody>{movements.map((row,index)=><tr key={row.entryNo+":"+index} className="border-t"><td className="p-3">{row.date}</td><td className="p-3 font-mono">{row.entryNo}</td><td className="p-3">{row.lineDescription||row.description}</td><td className="p-3 tabular-nums">{money(row.debit)}</td><td className="p-3 tabular-nums">{money(row.credit)}</td><td className="p-3 tabular-nums font-semibold">{money(row.balance)}</td></tr>)}</tbody><tfoot className="border-t-2 bg-slate-50 font-bold"><tr><td className="p-3" colSpan={3}>الإجمالي</td><td className="p-3">{money(totalDebit)}</td><td className="p-3">{money(totalCredit)}</td><td className="p-3">{money(running)}</td></tr></tfoot></table></div>}
     </section>:<p className="mt-6 rounded-xl border border-dashed p-8 text-center text-sm text-slate-500">اختر العميل والسنة والحساب لعرض الأستاذ العام.</p>}
   </div></main>;
 }
