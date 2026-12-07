@@ -194,7 +194,7 @@ export async function createJournalDraft(form: FormData) {
       debit: typeof debits[index] === "string" ? debits[index] : "0",
       credit: typeof credits[index] === "string" ? credits[index] : "0",
       description: typeof descriptions[index] === "string" ? descriptions[index] : "",
-    })).filter((line) => line.accountId || line.debit !== "0" || line.credit !== "0"),
+    })).filter((line) => line.accountId || Number(line.debit) !== 0 || Number(line.credit) !== 0),
   });
   if (!parsed.success) redirect("/accounting/journals/new?error=validation");
   const data = parsed.data;
