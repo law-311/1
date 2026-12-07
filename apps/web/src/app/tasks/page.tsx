@@ -74,7 +74,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   return <main className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-7xl">
     <Link href="/dashboard" className="text-sm text-[var(--blue)]">← لوحة التحكم</Link>
     <header className="mt-4 flex flex-wrap items-end justify-between gap-3"><div><p className="text-sm text-slate-500">تشغيل المكتب</p><h1 className="mt-1 text-3xl font-bold text-[var(--navy)]">إدارة المهام</h1><p className="mt-2 text-sm text-slate-500">إسناد الأعمال ومتابعة التنفيذ والمراجعة والاعتماد والتسليم.</p></div><span className="rounded-full bg-slate-100 px-3 py-1 text-sm">{rows.length} مهمة</span></header>
-    {params.created && <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم إنشاء المهمة بنجاح.</p>}
+    {params.created && <p role="status" aria-live="polite" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم إنشاء المهمة بنجاح.</p>}
     {params.error && <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{errors[params.error] || "تعذر تنفيذ العملية."}</p>}
     {session.permissions.has("tasks.create") && <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
       <h2 className="text-lg font-bold text-[var(--navy)]">إنشاء مهمة جديدة</h2>
