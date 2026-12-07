@@ -9,7 +9,7 @@ import { updateClient } from "../../actions";
 import { withTenantScope } from "@platform/db/tenant";
 
 export default async function EditClientPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{error?:string}>}) {
- const session=await getInternalSession(); if(!session) redirect("/login"); requirePermission(session,"clients.edit");
+ const session=await getInternalSession(); if(!session) redirect("/login?login=expired"); requirePermission(session,"clients.edit");
  if(!db) throw new Error("قاعدة البيانات غير متصلة");
  const {id}=await params; const query=await searchParams;
  const [c]=await withTenantScope(db,{userType:"internal"},tx=>tx.select().from(clients).where(and(eq(clients.id,id),isNull(clients.deletedAt))).limit(1));
