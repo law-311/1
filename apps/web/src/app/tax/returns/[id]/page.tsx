@@ -9,7 +9,9 @@ import { addTaxReturnLine, transitionTaxReturn } from "../../actions";
 
 const types: Record<string,string> = { vat:"القيمة المضافة", corporate_income:"الدخل", payroll:"المرتبات", withholding:"الخصم والتحصيل", stamp:"الدمغة", other:"أخرى" };
 const states: Record<string,string> = { draft:"مسودة", in_review:"قيد المراجعة", approved:"معتمد", submitted:"تم تسجيل الإيداع الخارجي", rejected:"مرفوض" };
-const money = (value: string | number) => { const [whole, fraction = ""] = String(value).split("."); return `${whole}.${fraction.padEnd(4,"0").slice(0,4)}`; };
+const units = (value: string | number) => { const [whole, fraction = ""] = String(value).split("."); return BigInt(whole || "0") * 10000n + BigInt(fraction.padEnd(4,"0").slice(0,4)); };
+const money = (value: bigint) => `${value / 10000n}.${String(value % 10000n).padStart(4,"0")}`;
+const rate = (value: string | number) => { const [whole, fraction = ""] = String(value).split("."); return `${whole}.${fraction.padEnd(4,"0").slice(0,4)}`; };
 
 export default async function TaxReturnDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ updated?: string; lineAdded?: string }> }) {
   const session = await getInternalSession();
@@ -32,13 +34,19 @@ export default async function TaxReturnDetailPage({ params, searchParams }: { pa
     return { row, lines };
   });
   if (!data) notFound();
-  const totalTaxable = data.lines.reduce((sum,line)=>sum+Number(line.taxableAmount),0);
-  const totalTax = data.lines.reduce((sum,line)=>sum+Number(line.taxAmount),0);
+  const totals = new Map<string, { taxable: bigint; tax: bigint }>();
+  for (const line of data.lines) {
+    const current = totals.get(line.currencyCode) ?? { taxable: 0n, tax: 0n };
+    current.taxable += units(line.taxableAmount);
+    current.tax += units(line.taxAmount);
+    totals.set(line.currencyCode, current);
+  }
   const canPrepare = session.permissions.has("tax.returns.prepare");
   return <main dir="rtl" className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-6xl"><Link href="/tax/returns" className="text-sm text-[var(--blue)]">← الإقرارات الضريبية</Link>
     <header className="mt-4"><p className="text-sm text-slate-500">{data.row.clientCode} — {data.row.clientName||data.row.legalName}</p><h1 className="mt-1 text-3xl font-bold text-[var(--navy)]">{types[data.row.type]||data.row.type}</h1><p className="mt-2 text-sm text-slate-500">الفترة {data.row.start} إلى {data.row.end} · الاستحقاق {data.row.due||"غير محدد"} · الحالة {states[data.row.status]}</p></header>
     {updated||lineAdded ? <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم حفظ التحديث.</p> : null}
-    <section className="mt-6 overflow-hidden rounded-2xl border bg-white"><div className="border-b p-4 font-bold">بنود الإقرار</div>{data.lines.length ? <div className="overflow-x-auto"><table className="w-full text-right text-sm"><thead className="bg-slate-50"><tr><th className="p-3">البند</th><th className="p-3">الوعاء</th><th className="p-3">النسبة %</th><th className="p-3">الضريبة</th><th className="p-3">العملة</th></tr></thead><tbody>{data.lines.map((line)=><tr key={line.id} className="border-t"><td className="p-3">{line.lineCode ? line.lineCode+" — " : ""}{line.description}</td><td className="p-3 tabular-nums">{money(line.taxableAmount)}</td><td className="p-3 tabular-nums">{money(line.taxRate)}</td><td className="p-3 tabular-nums">{money(line.taxAmount)}</td><td className="p-3">{line.currencyCode}</td></tr>)}</tbody><tfoot className="border-t-2 bg-slate-50 font-bold"><tr><td className="p-3">الإجمالي</td><td className="p-3">{totalTaxable.toFixed(4)}</td><td className="p-3">—</td><td className="p-3">{totalTax.toFixed(4)}</td><td className="p-3">حسب العملة</td></tr></tfoot></table></div> : <p className="p-6 text-sm text-slate-500">لا توجد بنود مضافة إلى الإقرار.</p>}</section>
+    <section className="mt-6 overflow-hidden rounded-2xl border bg-white"><div className="border-b p-4 font-bold">بنود الإقرار</div>{data.lines.length ? <div className="overflow-x-auto"><table className="w-full text-right text-sm"><thead className="bg-slate-50"><tr><th className="p-3">البند</th><th className="p-3">الوعاء</th><th className="p-3">النسبة %</th><th className="p-3">الضريبة</th><th className="p-3">العملة</th></tr></thead><tbody>{data.lines.map((line)=><tr key={line.id} className="border-t"><td className="p-3">{line.lineCode ? line.lineCode+" — " : ""}{line.description}</td><td className="p-3 tabular-nums">{money(units(line.taxableAmount))}</td><td className="p-3 tabular-nums">{rate(line.taxRate)}</td><td className="p-3 tabular-nums">{money(units(line.taxAmount))}</td><td className="p-3">{line.currencyCode}</td></tr>)}</tbody></table></div> : <p className="p-6 text-sm text-slate-500">لا توجد بنود مضافة إلى الإقرار.</p>}</section>
+    {totals.size ? <section className="mt-4 rounded-2xl border bg-white p-4"><h2 className="font-bold">الإجماليات حسب العملة</h2><div className="mt-3 grid gap-2 md:grid-cols-2">{Array.from(totals.entries()).map(([currency, total])=><div key={currency} className="rounded-xl bg-slate-50 p-3 text-sm"><p className="font-semibold">{currency}</p><p className="mt-1">الوعاء: {money(total.taxable)}</p><p>الضريبة: {money(total.tax)}</p></div>)}</div></section> : null}
     {canPrepare && data.row.status==="draft" ? <form action={addTaxReturnLine} className="mt-5 grid gap-3 rounded-2xl border bg-white p-5 md:grid-cols-3"><input type="hidden" name="returnId" value={id}/><h2 className="font-bold md:col-span-3">إضافة بند يدوي</h2>
       <label className="text-sm">كود البند<input name="lineCode" maxLength={80} className="mt-2 w-full rounded-xl border p-3"/></label>
       <label className="text-sm md:col-span-2">وصف البند<input name="description" required maxLength={500} className="mt-2 w-full rounded-xl border p-3"/></label>
