@@ -1,6 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
   pgTable, pgEnum, uuid, text, varchar, boolean, timestamp, date, integer,
-  numeric, bigint, jsonb, uniqueIndex, index, primaryKey,
+  numeric, bigint, jsonb, uniqueIndex, index, primaryKey, foreignKey, check,
 } from "drizzle-orm/pg-core";
 
 const timestamps = {
@@ -416,4 +417,124 @@ export const legalHearings = pgTable("legal_hearings", {
 }, (t) => [
   index("legal_hearings_case_date_idx").on(t.caseId, t.hearingDate),
   index("legal_hearings_client_date_idx").on(t.clientId, t.hearingDate),
+]);
+
+
+export const clientFiscalYears = pgTable("client_fiscal_years", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  startDate: date("start_date").notNull(),
+  endDate: date("end_date").notNull(),
+  status: text("status").notNull().default("open"),
+  isCurrent: boolean("is_current").notNull().default(false),
+  nextEntryNumber: integer("next_entry_number").notNull().default(1),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  closedBy: uuid("closed_by").references(() => users.id, { onDelete: "restrict" }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("client_fiscal_years_client_code_unique").on(t.clientId, t.code),
+  uniqueIndex("client_fiscal_years_id_client_unique").on(t.id, t.clientId),
+  uniqueIndex("client_fiscal_years_one_current_idx").on(t.clientId).where(sql`${t.isCurrent} = true`),
+  index("client_fiscal_years_client_dates_idx").on(t.clientId, t.startDate, t.endDate),
+  check("client_fiscal_years_dates_check", sql`${t.startDate} <= ${t.endDate}`),
+]);
+
+export const clientChartAccounts = pgTable("client_chart_accounts", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
+  parentId: uuid("parent_id"),
+  accountCode: text("account_code").notNull(),
+  nameAr: text("name_ar").notNull(),
+  nameEn: text("name_en"),
+  accountType: text("account_type").notNull(),
+  normalBalance: text("normal_balance").notNull(),
+  isPostable: boolean("is_postable").notNull().default(true),
+  isActive: boolean("is_active").notNull().default(true),
+  allowReconciliation: boolean("allow_reconciliation").notNull().default(false),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("client_chart_accounts_client_code_unique").on(t.clientId, t.accountCode),
+  uniqueIndex("client_chart_accounts_id_client_unique").on(t.id, t.clientId),
+  foreignKey({
+    name: "client_chart_accounts_parent_fk",
+    columns: [t.parentId, t.clientId],
+    foreignColumns: [t.id, t.clientId],
+  }).onDelete("restrict"),
+  index("client_chart_accounts_client_parent_idx").on(t.clientId, t.parentId),
+  index("client_chart_accounts_client_type_idx").on(t.clientId, t.accountType, t.isActive),
+  check("client_chart_accounts_type_check", sql`${t.accountType} IN ('asset','liability','equity','revenue','expense','cost')`),
+  check("client_chart_accounts_balance_check", sql`${t.normalBalance} IN ('debit','credit')`),
+  check("client_chart_accounts_not_own_parent", sql`${t.parentId} IS NULL OR ${t.parentId} <> ${t.id}`),
+]);
+
+export const clientJournalEntries = pgTable("client_journal_entries", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
+  fiscalYearId: uuid("fiscal_year_id").notNull(),
+  entryNo: text("entry_no").notNull(),
+  entryDate: date("entry_date").notNull(),
+  description: text("description").notNull(),
+  currencyCode: varchar("currency_code", { length: 3 }).notNull().default("EGP"),
+  status: text("status").notNull().default("draft"),
+  sourceType: text("source_type"),
+  sourceId: uuid("source_id"),
+  reversalOfId: uuid("reversal_of_id"),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  postedBy: uuid("posted_by").references(() => users.id, { onDelete: "restrict" }),
+  postedAt: timestamp("posted_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("client_journal_entries_number_unique").on(t.clientId, t.fiscalYearId, t.entryNo),
+  uniqueIndex("client_journal_entries_id_client_unique").on(t.id, t.clientId),
+  uniqueIndex("client_journal_entries_one_reversal").on(t.reversalOfId),
+  foreignKey({
+    name: "client_journal_entries_fiscal_year_fk",
+    columns: [t.fiscalYearId, t.clientId],
+    foreignColumns: [clientFiscalYears.id, clientFiscalYears.clientId],
+  }).onDelete("restrict"),
+  foreignKey({
+    name: "client_journal_entries_reversal_fk",
+    columns: [t.reversalOfId, t.clientId],
+    foreignColumns: [t.id, t.clientId],
+  }).onDelete("restrict"),
+  index("client_journal_entries_client_date_idx").on(t.clientId, t.entryDate),
+  index("client_journal_entries_year_status_idx").on(t.fiscalYearId, t.status, t.entryDate),
+  check("client_journal_entries_status_check", sql`${t.status} IN ('draft','posted')`),
+  check("client_journal_entries_posting_fields_check", sql`(${t.status} = 'draft' AND ${t.postedBy} IS NULL AND ${t.postedAt} IS NULL) OR (${t.status} = 'posted' AND ${t.postedBy} IS NOT NULL AND ${t.postedAt} IS NOT NULL)`),
+  check("client_journal_entries_currency_check", sql`${t.currencyCode} ~ '^[A-Z]{3}$'`),
+  check("client_journal_entries_not_self_reversal", sql`${t.reversalOfId} IS NULL OR ${t.reversalOfId} <> ${t.id}`),
+]);
+
+export const clientJournalLines = pgTable("client_journal_lines", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  entryId: uuid("entry_id").notNull(),
+  clientId: uuid("client_id").notNull(),
+  accountId: uuid("account_id").notNull(),
+  lineNo: integer("line_no").notNull(),
+  description: text("description"),
+  debit: numeric("debit", { precision: 20, scale: 4 }).notNull().default("0"),
+  credit: numeric("credit", { precision: 20, scale: 4 }).notNull().default("0"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("client_journal_lines_entry_line_unique").on(t.entryId, t.lineNo),
+  foreignKey({
+    name: "client_journal_lines_entry_fk",
+    columns: [t.entryId, t.clientId],
+    foreignColumns: [clientJournalEntries.id, clientJournalEntries.clientId],
+  }).onDelete("cascade"),
+  foreignKey({
+    name: "client_journal_lines_account_fk",
+    columns: [t.accountId, t.clientId],
+    foreignColumns: [clientChartAccounts.id, clientChartAccounts.clientId],
+  }).onDelete("restrict"),
+  index("client_journal_lines_client_account_idx").on(t.clientId, t.accountId),
+  check("client_journal_lines_line_no_check", sql`${t.lineNo} > 0`),
+  check("client_journal_lines_one_side_check", sql`(${t.debit} > 0 AND ${t.credit} = 0) OR (${t.credit} > 0 AND ${t.debit} = 0)`),
 ]);
