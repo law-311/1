@@ -293,8 +293,8 @@ export async function updateJournalDraft(form: FormData) {
     const [year] = await tx.select().from(clientFiscalYears).where(and(
       eq(clientFiscalYears.id, data.fiscalYearId), eq(clientFiscalYears.clientId, data.clientId),
     )).limit(1).for("update");
-    if (!year || year.status !== "open" || data.entryDate < year.startDate || data.entryDate > year.endDate) {
-      throw new Error("السنة المالية مغلقة أو تاريخ القيد خارج نطاقها");
+    if (!year || year.id !== entry.fiscalYearId || year.status !== "open" || data.entryDate < year.startDate || data.entryDate > year.endDate) {
+      throw new Error("يجب إبقاء القيد في سنته المالية الأصلية المفتوحة وأن يكون التاريخ ضمن نطاقها");
     }
     const uniqueAccountIds = [...new Set(normalized.map((line) => line.accountId))];
     const accounts = await tx.select({ id: clientChartAccounts.id, isActive: clientChartAccounts.isActive, isPostable: clientChartAccounts.isPostable })
