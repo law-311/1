@@ -48,7 +48,7 @@ export async function createLegalCase(formData:FormData) {
   await tx.insert(auditLogs).values({actorType:"internal",actorId:session.userId,clientId:data.clientId,
    entityType:"legal_case",entityId:id,action:"create",after:{caseNo,caseType:data.caseType,court:data.court}});
  });
- revalidatePath("/legal/cases"); redirect("/legal/cases?created=1");
+ revalidatePath("/legal/cases"); revalidatePath(`/clients/${data.clientId}`); redirect(`/legal/cases?created=1&clientId=${encodeURIComponent(data.clientId)}`);
 }
 
 export async function addLegalHearing(formData:FormData) {
