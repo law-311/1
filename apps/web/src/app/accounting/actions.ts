@@ -154,8 +154,8 @@ export async function createJournalDraft(form: FormData) {
   const data = parsed.data;
   const normalized = data.lines.map((line) => ({
     ...line,
-    debit: line.debit === "0" ? "0" : decimal.parse(line.debit),
-    credit: line.credit === "0" ? "0" : decimal.parse(line.credit),
+    debit: Number(line.debit) === 0 ? "0" : decimal.parse(line.debit),
+    credit: Number(line.credit) === 0 ? "0" : decimal.parse(line.credit),
   }));
   if (normalized.some((line) => (line.debit === "0") === (line.credit === "0"))) redirect("/accounting/journals/new?error=line-amount");
   const debitTotal = normalized.reduce((sum, line) => sum + (line.debit === "0" ? 0n : toUnits(line.debit)), 0n);
