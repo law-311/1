@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { and, desc, eq, isNull, or } from "drizzle-orm";
-import { requirePermission } from "@platform/auth/permissions";
 import { db } from "@platform/db/client";
 import {
   clients, contracts, contractServices, departments, services, tasks, users,
@@ -9,6 +8,7 @@ import {
 import { withTenantScope } from "@platform/db/tenant";
 import { getInternalSession } from "@/lib/auth";
 import { createTask } from "./actions";
+import { canManageTaskDepartment } from "@/lib/task-access";
 
 const statusLabels: Record<string, string> = {
   new: "جديدة", assigned: "تم إسنادها", in_progress: "قيد التنفيذ",
@@ -25,6 +25,9 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     redirect("/dashboard");
   }
   if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const canCreateAcrossDepartments = session.permissions.has("tasks.view_all");
+  const canCreateInScope = session.permissions.has("tasks.create")
+    && canManageTaskDepartment(session.permissions, session.departmentId, session.departmentId ?? "");
   const params = await searchParams;
   const scope = session.permissions.has("tasks.view_all")
     ? undefined
@@ -41,25 +44,39 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     .where(scope)
     .orderBy(desc(tasks.createdAt)).limit(200));
 
-  const [clientRows, contractServiceRows, departmentRows, employeeRows] = await withTenantScope(
-    db, { userType: "internal" }, async (tx) => Promise.all([
-      tx.select({ id: clients.id, name: clients.tradeName }).from(clients)
-        .where(and(eq(clients.status, "active"), isNull(clients.deletedAt))).orderBy(clients.tradeName).limit(300),
-      tx.select({
-        id: contractServices.id, clientId: contracts.clientId, contractNo: contracts.contractNo,
-        clientName: clients.tradeName, serviceName: services.nameAr,
-      }).from(contractServices)
-        .innerJoin(contracts, eq(contractServices.contractId, contracts.id))
-        .innerJoin(clients, eq(contracts.clientId, clients.id))
-        .innerJoin(services, eq(contractServices.serviceId, services.id))
-        .where(and(eq(contracts.status, "active"), eq(contractServices.isActive, true), isNull(contracts.deletedAt)))
-        .orderBy(desc(contracts.createdAt)).limit(500),
-      tx.select({ id: departments.id, name: departments.nameAr }).from(departments)
-        .where(eq(departments.isActive, true)).orderBy(departments.nameAr),
-      tx.select({ id: users.id, name: users.fullName, departmentId: users.departmentId }).from(users)
-        .where(eq(users.status, "active")).orderBy(users.fullName).limit(300),
-    ]),
-  );
+  const [contractServiceRows, departmentRows, employeeRows] = canCreateInScope
+    ? await withTenantScope(db, { userType: "internal" }, async (tx) => Promise.all([
+        tx.select({
+          id: contractServices.id, clientId: contracts.clientId, contractNo: contracts.contractNo,
+          clientName: clients.tradeName, serviceName: services.nameAr,
+        }).from(contractServices)
+          .innerJoin(contracts, eq(contractServices.contractId, contracts.id))
+          .innerJoin(clients, eq(contracts.clientId, clients.id))
+          .innerJoin(services, eq(contractServices.serviceId, services.id))
+          .where(and(
+            eq(contracts.status, "active"),
+            eq(contractServices.isActive, true),
+            isNull(contracts.deletedAt),
+            ...(canCreateAcrossDepartments ? [] : [eq(services.departmentId, session.departmentId!)]),
+          ))
+          .orderBy(desc(contracts.createdAt)).limit(500),
+        tx.select({ id: departments.id, name: departments.nameAr }).from(departments)
+          .where(and(
+            eq(departments.isActive, true),
+            ...(canCreateAcrossDepartments ? [] : [eq(departments.id, session.departmentId!)]),
+          ))
+          .orderBy(departments.nameAr),
+        tx.select({ id: users.id, name: users.fullName, departmentId: users.departmentId }).from(users)
+          .where(and(
+            eq(users.status, "active"),
+            ...(canCreateAcrossDepartments ? [] : [eq(users.departmentId, session.departmentId!)]),
+          ))
+          .orderBy(users.fullName).limit(300),
+      ]))
+    : [[], [], []] as const;
+  const clientRows = Array.from(new Map(
+    contractServiceRows.map((row) => [row.clientId, { id: row.clientId, name: row.clientName }]),
+  ).values());
 
   const errors: Record<string, string> = {
     validation: "راجع الحقول المطلوبة وتأكد من صحة البيانات.",
@@ -70,13 +87,15 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     "contract-date": "العقد المحدد غير سارٍ في تاريخ إنشاء المهمة.",
     "related-record": "العميل أو القسم أو الخدمة التعاقدية غير صالحة أو غير نشطة.",
     save: "تعذر إنشاء المهمة بسبب تعارض في البيانات أو علاقة غير صالحة. راجع العميل والعقد والقسم والموظفين ثم أعد المحاولة.",
+    scope: "لا تملك صلاحية إنشاء مهام خارج نطاق قسمك.",
   };
   return <main className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-7xl">
     <Link href="/dashboard" className="text-sm text-[var(--blue)]">← لوحة التحكم</Link>
     <header className="mt-4 flex flex-wrap items-end justify-between gap-3"><div><p className="text-sm text-slate-500">تشغيل المكتب</p><h1 className="mt-1 text-3xl font-bold text-[var(--navy)]">إدارة المهام</h1><p className="mt-2 text-sm text-slate-500">إسناد الأعمال ومتابعة التنفيذ والمراجعة والاعتماد والتسليم.</p></div><span className="rounded-full bg-slate-100 px-3 py-1 text-sm">{rows.length} مهمة</span></header>
     {params.created && <p role="status" aria-live="polite" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم إنشاء المهمة بنجاح.</p>}
     {params.error && <p role="alert" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{errors[params.error] || "تعذر تنفيذ العملية."}</p>}
-    {session.permissions.has("tasks.create") && <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
+    {session.permissions.has("tasks.create") && !canCreateInScope && <p role="alert" className="mt-6 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">لا يمكن إنشاء مهام خارج نطاق القسم المصرح لك به.</p>}
+    {canCreateInScope && <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
       <h2 className="text-lg font-bold text-[var(--navy)]">إنشاء مهمة جديدة</h2>
       <p className="mt-1 text-sm text-slate-500">لا يمكن إنشاء مهمة إلا على خدمة مرتبطة بعقد سارٍ للعميل.</p>
       <form action={createTask} className="mt-4 grid gap-3 md:grid-cols-2">
