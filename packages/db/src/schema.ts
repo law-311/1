@@ -542,3 +542,32 @@ export const clientJournalLines = pgTable("client_journal_lines", {
   check("client_journal_lines_amounts_nonnegative_check", sql`${t.debit} >= 0 AND ${t.credit} >= 0`),
   check("client_journal_lines_one_side_check", sql`(${t.debit} > 0 AND ${t.credit} = 0) OR (${t.credit} > 0 AND ${t.debit} = 0)`),
 ]);
+
+export const clientOpeningBalances = pgTable("client_opening_balances", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
+  fiscalYearId: uuid("fiscal_year_id").notNull(),
+  accountId: uuid("account_id").notNull(),
+  currencyCode: varchar("currency_code", { length: 3 }).notNull().default("EGP"),
+  debit: numeric("debit", { precision: 20, scale: 4 }).notNull().default("0"),
+  credit: numeric("credit", { precision: 20, scale: 4 }).notNull().default("0"),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("client_opening_balances_year_account_currency_unique").on(t.fiscalYearId, t.accountId, t.currencyCode),
+  foreignKey({
+    name: "client_opening_balances_fiscal_year_fk",
+    columns: [t.fiscalYearId, t.clientId],
+    foreignColumns: [clientFiscalYears.id, clientFiscalYears.clientId],
+  }).onDelete("restrict"),
+  foreignKey({
+    name: "client_opening_balances_account_fk",
+    columns: [t.accountId, t.clientId],
+    foreignColumns: [clientChartAccounts.id, clientChartAccounts.clientId],
+  }).onDelete("restrict"),
+  index("client_opening_balances_client_year_currency_idx").on(t.clientId, t.fiscalYearId, t.currencyCode),
+  check("client_opening_balances_currency_check", sql`${t.currencyCode} ~ '^[A-Z]{3}
+`),
+  check("client_opening_balances_amounts_check", sql`${t.debit} >= 0 AND ${t.credit} >= 0`),
+  check("client_opening_balances_one_side_check", sql`(${t.debit} > 0 AND ${t.credit} = 0) OR (${t.credit} > 0 AND ${t.debit} = 0)`),
+]);
