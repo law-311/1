@@ -7,7 +7,7 @@ import { withTenantScope } from "@platform/db/tenant";
 import { eq } from "drizzle-orm";
 
 export default async function ChangePortalPasswordPage({searchParams}:{searchParams:Promise<{error?:string}>}) {
- const session=await getClientSession(); if(!session) redirect("/portal/login");
+ const session=await getClientSession(); if(!session) redirect("/portal/login?login=expired");
  if(!db) redirect("/portal/login");
  const [account]=await withTenantScope(db,{userType:"client",clientId:session.clientId},tx=>tx.select({mustChangePassword:clientUsers.mustChangePassword}).from(clientUsers).where(eq(clientUsers.id,session.userId)).limit(1));
  if(!account?.mustChangePassword) redirect("/portal");
