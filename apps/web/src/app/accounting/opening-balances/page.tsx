@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { getInternalSession } from "@/lib/auth";
 import { db } from "@platform/db/client";
 import { clients, clientFiscalYears, clientChartAccounts, clientOpeningBalances } from "@platform/db/schema";
@@ -25,7 +25,7 @@ export default async function OpeningBalancesPage({ searchParams }: { searchPara
     const years = clientId ? await tx.select({ id: clientFiscalYears.id, code: clientFiscalYears.code, name: clientFiscalYears.name, status: clientFiscalYears.status })
       .from(clientFiscalYears).where(eq(clientFiscalYears.clientId, clientId)).orderBy(asc(clientFiscalYears.startDate)) : [];
     const accounts = clientId ? await tx.select({ id: clientChartAccounts.id, code: clientChartAccounts.accountCode, name: clientChartAccounts.nameAr })
-      .from(clientChartAccounts).where(and(eq(clientChartAccounts.clientId, clientId), eq(clientChartAccounts.isActive, true), eq(clientChartAccounts.isPostable, true)))
+      .from(clientChartAccounts).where(and(eq(clientChartAccounts.clientId, clientId), eq(clientChartAccounts.isActive, true), eq(clientChartAccounts.isPostable, true), inArray(clientChartAccounts.accountType, ["asset", "liability", "equity"])))
       .orderBy(asc(clientChartAccounts.accountCode)).limit(500) : [];
     const balances = clientId && fiscalYearId ? await tx.select({
       accountId: clientOpeningBalances.accountId, code: clientChartAccounts.accountCode, name: clientChartAccounts.nameAr,
@@ -47,7 +47,7 @@ export default async function OpeningBalancesPage({ searchParams }: { searchPara
   };
   return <main dir="rtl" className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-7xl">
     <Link href="/accounting" className="text-sm text-[var(--blue)]">← النظام المحاسبي</Link>
-    <header className="mt-4"><h1 className="text-3xl font-bold text-[var(--navy)]">الأرصدة الافتتاحية</h1><p className="mt-2 text-sm text-slate-500">أرصدة بداية السنة لكل حساب وعملة. يجب أن يتساوى إجمالي المدين والدائن لكل عملة.</p></header>
+    <header className="mt-4"><h1 className="text-3xl font-bold text-[var(--navy)]">الأرصدة الافتتاحية</h1><p className="mt-2 text-sm text-slate-500">أرصدة بداية السنة لحسابات الأصول والالتزامات وحقوق الملكية. يجب أن يتساوى إجمالي المدين والدائن لكل عملة.</p></header>
     {raw.created ? <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم حفظ الأرصدة الافتتاحية.</p> : null}
     {raw.error && errorMessages[raw.error] ? <p className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{errorMessages[raw.error]}</p> : null}
     <form method="get" className="mt-6 grid gap-3 rounded-2xl border bg-white p-4 md:grid-cols-4">
