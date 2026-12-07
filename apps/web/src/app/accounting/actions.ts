@@ -148,6 +148,77 @@ export async function createOpeningBalances(form: FormData) {
   redirect("/accounting/opening-balances?created=1");
 }
 
+
+export async function carryForwardOpeningBalances(form: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "acc.opening_balances.manage");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const parsed = z.object({ sourceYearId: uuid, targetYearId: uuid }).safeParse({
+    sourceYearId: textField(form, "sourceYearId"), targetYearId: textField(form, "targetYearId"),
+  });
+  if (!parsed.success || parsed.data.sourceYearId === parsed.data.targetYearId) redirect("/accounting/opening-balances?error=carry-validation");
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const [source] = await tx.select().from(clientFiscalYears).where(eq(clientFiscalYears.id, parsed.data.sourceYearId)).limit(1).for("update");
+    const [target] = await tx.select().from(clientFiscalYears).where(eq(clientFiscalYears.id, parsed.data.targetYearId)).limit(1).for("update");
+    if (!source || !target || source.clientId !== target.clientId || source.status !== "closed" || target.status !== "open" || source.endDate >= target.startDate) {
+      throw new Error("يجب اختيار سنة سابقة مغلقة وسنة لاحقة مفتوحة للعميل نفسه");
+    }
+    const existing = await tx.select({ id: clientOpeningBalances.id }).from(clientOpeningBalances)
+      .where(and(eq(clientOpeningBalances.clientId, target.clientId), eq(clientOpeningBalances.fiscalYearId, target.id))).limit(1);
+    if (existing.length) throw new Error("توجد أرصدة افتتاحية في السنة المستهدفة؛ لا يمكن استبدالها أو دمجها تلقائيًا");
+    const opening = await tx.select({
+      accountId: clientOpeningBalances.accountId, currencyCode: clientOpeningBalances.currencyCode,
+      debit: clientOpeningBalances.debit, credit: clientOpeningBalances.credit,
+    }).from(clientOpeningBalances).where(and(
+      eq(clientOpeningBalances.clientId, source.clientId), eq(clientOpeningBalances.fiscalYearId, source.id),
+    ));
+    const movements = await tx.select({
+      accountId: clientJournalLines.accountId, currencyCode: clientJournalEntries.currencyCode,
+      debit: clientJournalLines.debit, credit: clientJournalLines.credit,
+    }).from(clientJournalLines)
+      .innerJoin(clientJournalEntries, eq(clientJournalLines.entryId, clientJournalEntries.id))
+      .innerJoin(clientChartAccounts, eq(clientJournalLines.accountId, clientChartAccounts.id))
+      .where(and(
+        eq(clientJournalEntries.fiscalYearId, source.id), eq(clientJournalEntries.status, "posted"),
+        eq(clientJournalLines.clientId, source.clientId),
+        inArray(clientChartAccounts.accountType, ["asset", "liability", "equity"]),
+      ));
+    const balances = new Map<string, Map<string, bigint>>();
+    for (const row of [...opening, ...movements]) {
+      const byAccount = balances.get(row.currencyCode) ?? new Map<string, bigint>();
+      byAccount.set(row.accountId, (byAccount.get(row.accountId) ?? 0n) + toUnits(String(row.debit)) - toUnits(String(row.credit)));
+      balances.set(row.currencyCode, byAccount);
+    }
+    const inserts: Array<{ clientId: string; fiscalYearId: string; accountId: string; currencyCode: string; debit: string; credit: string; createdBy: string }> = [];
+    for (const [currencyCode, byAccount] of balances) {
+      let debitTotal = 0n, creditTotal = 0n;
+      for (const [accountId, net] of byAccount) {
+        if (net > 0n) {
+          debitTotal += net;
+          inserts.push({ clientId: source.clientId, fiscalYearId: target.id, accountId, currencyCode, debit: fromUnits(net), credit: "0", createdBy: session.userId });
+        } else if (net < 0n) {
+          creditTotal += -net;
+          inserts.push({ clientId: source.clientId, fiscalYearId: target.id, accountId, currencyCode, debit: "0", credit: fromUnits(-net), createdBy: session.userId });
+        }
+      }
+      if (debitTotal !== creditTotal) throw new Error(`الأرصدة الختامية غير متوازنة للعملة ${currencyCode}; راجع قيود السنة السابقة قبل الترحيل`);
+    }
+    if (!inserts.length) throw new Error("لا توجد أرصدة ختامية قابلة للترحيل إلى السنة التالية");
+    await tx.insert(clientOpeningBalances).values(inserts);
+    await tx.insert(auditLogs).values({
+      actorType: "internal", actorId: session.userId, clientId: source.clientId,
+      entityType: "client_opening_balance", entityId: target.id, action: "carry_forward",
+      before: { sourceFiscalYearId: source.id, targetFiscalYearId: target.id },
+      after: { sourceFiscalYearId: source.id, targetFiscalYearId: target.id, lineCount: inserts.length, currencies: [...balances.keys()] },
+    });
+  });
+  revalidatePath("/accounting/opening-balances");
+  revalidatePath("/accounting/reports/balance-sheet");
+  revalidatePath("/accounting/reports/trial-balance");
+  redirect("/accounting/opening-balances?carried=1");
+}
+
 export async function createChartAccount(form: FormData) {
   const session = await getInternalSession();
   if (!session) redirect("/login");
