@@ -1,7 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -48,8 +48,14 @@ export async function createFiscalYear(form: FormData) {
   const id = randomUUID();
   await withTenantScope(db, { userType: "internal" }, async (tx) => {
     const [client] = await tx.select({ id: clients.id }).from(clients)
-      .where(and(eq(clients.id, data.clientId), eq(clients.status, "active"), isNull(clients.deletedAt))).limit(1);
+      .where(and(eq(clients.id, data.clientId), eq(clients.status, "active"), isNull(clients.deletedAt))).limit(1).for("update");
     if (!client) throw new Error("العميل غير متاح أو غير نشط");
+    const overlapping = await tx.select({ id: clientFiscalYears.id }).from(clientFiscalYears).where(and(
+      eq(clientFiscalYears.clientId, data.clientId),
+      lte(clientFiscalYears.startDate, data.endDate),
+      gte(clientFiscalYears.endDate, data.startDate),
+    )).limit(1);
+    if (overlapping.length) throw new Error("تتداخل السنة المالية مع سنة مسجلة لهذا العميل");
     if (data.isCurrent === "true") {
       await tx.update(clientFiscalYears).set({ isCurrent: false, updatedAt: new Date() })
         .where(eq(clientFiscalYears.clientId, data.clientId));
