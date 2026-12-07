@@ -20,7 +20,7 @@ const priorityLabels: Record<string, string> = { low: "منخفضة", normal: "�
 
 export default async function TasksPage({ searchParams }: { searchParams: Promise<{ created?: string; error?: string }> }) {
   const session = await getInternalSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/login?login=expired");
   if (!["tasks.view_all", "tasks.view_department", "tasks.view_assigned"].some((p) => session.permissions.has(p)) && !session.permissions.has("tasks.create")) {
     redirect("/dashboard");
   }
