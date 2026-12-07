@@ -110,7 +110,7 @@ export async function createOpeningBalances(form: FormData) {
     if ((debit === "0") === (credit === "0")) redirect("/accounting/opening-balances?error=one-side");
     lines.push({ accountId, debit, credit });
   }
-  if (lines.length < 2 || lines.length > 100) redirect("/accounting/opening-balances?error=line-count");
+  if (lines.length < 2 || lines.length > 500) redirect("/accounting/opening-balances?error=line-count");
   const debitTotal = lines.reduce((sum, line) => sum + (line.debit === "0" ? 0n : toUnits(line.debit)), 0n);
   const creditTotal = lines.reduce((sum, line) => sum + (line.credit === "0" ? 0n : toUnits(line.credit)), 0n);
   if (debitTotal <= 0n || debitTotal !== creditTotal) redirect("/accounting/opening-balances?error=unbalanced");
