@@ -18,8 +18,8 @@ CREATE TABLE public.client_fiscal_years (
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT client_fiscal_years_dates_check CHECK (start_date <= end_date),
   CONSTRAINT client_fiscal_years_status_dates_check CHECK (
-    (status = 'open' AND closed_at IS NULL)
-    OR (status = 'closed' AND closed_at IS NOT NULL AND is_current = false)
+    (status = 'open' AND closed_at IS NULL AND closed_by IS NULL)
+    OR (status = 'closed' AND closed_at IS NOT NULL AND closed_by IS NOT NULL AND is_current = false)
   ),
   CONSTRAINT client_fiscal_years_client_code_unique UNIQUE (client_id, code),
   CONSTRAINT client_fiscal_years_id_client_unique UNIQUE (id, client_id)
