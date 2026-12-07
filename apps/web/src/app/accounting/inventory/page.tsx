@@ -22,7 +22,7 @@ export default async function InventoryPage({searchParams}:{searchParams:Promise
     tx.select({id:clients.id,code:clients.code,name:clients.tradeName,legalName:clients.legalNameAr}).from(clients).where(eq(clients.status,"active")).orderBy(asc(clients.tradeName)).limit(500),
     clientId?Promise.all([
       tx.select().from(clientInventoryItems).where(eq(clientInventoryItems.clientId,clientId)).orderBy(asc(clientInventoryItems.sku)).limit(500),
-      tx.select({itemId:clientInventoryMovements.itemId,type:clientInventoryMovements.movementType,quantity:clientInventoryMovements.quantity}).from(clientInventoryMovements).where(eq(clientInventoryMovements.clientId,clientId)).limit(20000),
+      tx.select({itemId:clientInventoryMovements.itemId,type:clientInventoryMovements.movementType,quantity:clientInventoryMovements.quantity}).from(clientInventoryMovements).where(eq(clientInventoryMovements.clientId,clientId)),
     ]).then(([items,movements])=>({items,movements})):Promise.resolve({items:[],movements:[]}),
   ]));
   const stock=new Map<string,bigint>();
