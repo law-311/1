@@ -29,7 +29,7 @@ const permissionFor: Record<string,string> = {
 
 export default async function TaskDetailsPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{updated?:string;visibility?:string;error?:string}>}) {
   const session=await getInternalSession();
-  if(!session) redirect("/login");
+  if(!session) redirect("/login?login=expired");
   const {id}=await params;
   if(!db) throw new Error("قاعدة البيانات غير متاحة");
   const [task]=await withTenantScope(db,{userType:"internal"},tx=>tx.select({
