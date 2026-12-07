@@ -28,7 +28,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   ]));
   const raw = await searchParams;
   return <main dir="rtl" className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-7xl"><Link href="/dashboard" className="text-sm text-[var(--blue)]">← لوحة التحكم</Link>
-    <h1 className="mt-4 text-3xl font-bold text-[var(--navy)]">فواتير العملاء والتحصيل</h1>
+    <h1 className="mt-4 text-3xl font-bold text-[var(--navy)]">فواتير العملاء والتحصيل</h1>{session.permissions.has("acc.coa.manage")?<Link href="/accounting/mappings" className="mt-3 inline-block text-sm font-semibold text-[var(--blue)]">إعداد الربط المحاسبي للفواتير والتحصيل ←</Link>:null}
     {raw.error ? <p className="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">تعذر حفظ الفاتورة أو الدفعة؛ راجع البيانات والحالة الحالية.</p> : null}
     {session.permissions.has("billing.invoices.create") ? <form action={createInvoiceDraft} className="mt-6 rounded-2xl border bg-white p-5">
       <h2 className="font-bold">إنشاء مسودة فاتورة</h2><div className="mt-4 grid gap-3 md:grid-cols-4">
