@@ -11,7 +11,7 @@ const statusLabels:Record<string,string>={new:"جديد",in_progress:"قيد ا�
 const departmentLabels:Record<string,string>={legal:"قانوني",accounting:"محاسبي",tax:"ضريبي",general:"عام"};
 export default async function PortalRequestsPage({searchParams}:{searchParams:Promise<{created?:string;replied?:string;error?:string}>}) {
   const session=await getClientSession();
-  if(!session) redirect("/portal/login");
+  if(!session) redirect("/portal/login?login=expired");
   if(!db) redirect("/portal/login");
   const query=await searchParams;
   const [account]=await withTenantScope(db,{userType:"client",clientId:session.clientId},tx=>tx.select({mustChangePassword:clientUsers.mustChangePassword}).from(clientUsers).where(eq(clientUsers.id,session.userId)).limit(1));
