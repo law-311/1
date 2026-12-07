@@ -23,11 +23,6 @@ const field = (form: FormData, key: string) => {
   const value = form.get(key);
   return typeof value === "string" ? value.trim() : "";
 };
-const toUnits = (value: string) => {
-  const [whole, fraction = ""] = value.split(".");
-  return BigInt(whole || "0") * 10000n + BigInt(fraction.padEnd(4, "0"));
-};
-
 export async function createTaxObligation(form: FormData) {
   const session = await getInternalSession();
   if (!session) redirect("/login");
@@ -168,7 +163,7 @@ export async function addTaxReturnLine(form: FormData) {
     if (!taxReturn || taxReturn.status !== "draft") throw new Error("لا يمكن إضافة بنود إلا إلى إقرار مسودة");
     const lines = await tx.select({ lineNo: clientTaxReturnLines.lineNo }).from(clientTaxReturnLines)
       .where(eq(clientTaxReturnLines.returnId, taxReturn.id)).orderBy(asc(clientTaxReturnLines.lineNo));
-    const lineNo = (lines.at(-1)?.lineNo ?? 0) + 1;
+    const lineNo = (lines.length ? lines[lines.length - 1].lineNo : 0) + 1;
     await tx.insert(clientTaxReturnLines).values({
       id, returnId: taxReturn.id, clientId: taxReturn.clientId, lineNo,
       lineCode: data.lineCode ?? null, description: data.description,
@@ -227,6 +222,88 @@ export async function transitionTaxReturn(form: FormData) {
   });
   revalidatePath("/tax"); revalidatePath("/tax/returns");
   redirect(`/tax/returns/${parsed.data.returnId}?updated=1`);
+}
+
+
+export async function saveTaxProfile(form: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "tax.files.manage");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const parsed = z.object({
+    clientId: uuid, taxRegistrationNo: z.string().trim().max(120).optional(),
+    vatRegistrationNo: z.string().trim().max(120).optional(),
+    incomeTaxFileNo: z.string().trim().max(120).optional(),
+    payrollTaxFileNo: z.string().trim().max(120).optional(),
+    taxOffice: z.string().trim().max(180).optional(),
+    activityDescription: z.string().trim().max(1000).optional(),
+    vatPeriod: z.enum(["monthly", "quarterly"]),
+    notes: z.string().trim().max(4000).optional(),
+  }).safeParse({
+    clientId: field(form, "clientId"),
+    taxRegistrationNo: field(form, "taxRegistrationNo") || undefined,
+    vatRegistrationNo: field(form, "vatRegistrationNo") || undefined,
+    incomeTaxFileNo: field(form, "incomeTaxFileNo") || undefined,
+    payrollTaxFileNo: field(form, "payrollTaxFileNo") || undefined,
+    taxOffice: field(form, "taxOffice") || undefined,
+    activityDescription: field(form, "activityDescription") || undefined,
+    vatPeriod: field(form, "vatPeriod") || "monthly",
+    notes: field(form, "notes") || undefined,
+  });
+  if (!parsed.success) redirect("/tax/profiles?error=validation");
+  const data = parsed.data;
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const [client] = await tx.select({ id: clients.id }).from(clients)
+      .where(and(eq(clients.id, data.clientId), eq(clients.status, "active"))).limit(1);
+    if (!client) throw new Error("العميل غير متاح أو غير نشط");
+    const [existing] = await tx.select().from(clientTaxProfiles).where(eq(clientTaxProfiles.clientId, data.clientId)).limit(1).for("update");
+    const values = {
+      taxRegistrationNo: data.taxRegistrationNo ?? null, vatRegistrationNo: data.vatRegistrationNo ?? null,
+      incomeTaxFileNo: data.incomeTaxFileNo ?? null, payrollTaxFileNo: data.payrollTaxFileNo ?? null,
+      taxOffice: data.taxOffice ?? null, activityDescription: data.activityDescription ?? null,
+      vatPeriod: data.vatPeriod, notes: data.notes ?? null, updatedBy: session.userId, updatedAt: new Date(),
+    };
+    let profileId: string;
+    if (existing) {
+      profileId = existing.id;
+      await tx.update(clientTaxProfiles).set(values).where(eq(clientTaxProfiles.id, existing.id));
+    } else {
+      profileId = randomUUID();
+      await tx.insert(clientTaxProfiles).values({ id: profileId, clientId: data.clientId, ...values, createdBy: session.userId });
+    }
+    await tx.insert(auditLogs).values({
+      actorType: "internal", actorId: session.userId, clientId: data.clientId,
+      entityType: "client_tax_profile", entityId: profileId, action: existing ? "update" : "create",
+      after: { taxRegistrationNo: values.taxRegistrationNo, vatRegistrationNo: values.vatRegistrationNo, incomeTaxFileNo: values.incomeTaxFileNo, payrollTaxFileNo: values.payrollTaxFileNo, taxOffice: values.taxOffice, vatPeriod: values.vatPeriod },
+    });
+  });
+  revalidatePath("/tax/profiles");
+  redirect(`/tax/profiles?clientId=${data.clientId}&saved=1`);
+}
+
+export async function updateTaxNoticeStatus(form: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "tax.notices.manage");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const parsed = z.object({ noticeId: uuid, status: z.enum(["open", "in_progress", "responded", "closed"]), responseNotes: z.string().trim().max(4000).optional() }).safeParse({
+    noticeId: field(form, "noticeId"), status: field(form, "status"), responseNotes: field(form, "responseNotes") || undefined,
+  });
+  if (!parsed.success) redirect("/tax/notices?error=validation");
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const [row] = await tx.select().from(clientTaxNotices).where(eq(clientTaxNotices.id, parsed.data.noticeId)).limit(1).for("update");
+    if (!row) throw new Error("الإخطار غير موجود");
+    const allowed: Record<string, string[]> = { open: ["in_progress", "responded", "closed"], in_progress: ["responded", "closed"], responded: ["in_progress", "closed"], closed: [] };
+    if (row.status !== parsed.data.status && !allowed[row.status]?.includes(parsed.data.status)) throw new Error("انتقال حالة الإخطار غير مسموح");
+    await tx.update(clientTaxNotices).set({ status: parsed.data.status, responseNotes: parsed.data.responseNotes ?? row.responseNotes, updatedAt: new Date() }).where(eq(clientTaxNotices.id, row.id));
+    await tx.insert(auditLogs).values({
+      actorType: "internal", actorId: session.userId, clientId: row.clientId,
+      entityType: "client_tax_notice", entityId: row.id, action: "status_change",
+      before: { status: row.status }, after: { status: parsed.data.status },
+    });
+  });
+  revalidatePath("/tax"); revalidatePath("/tax/notices");
+  redirect("/tax/notices?updated=1");
 }
 
 export async function createTaxNotice(form: FormData) {
