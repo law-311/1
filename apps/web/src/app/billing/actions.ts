@@ -264,6 +264,6 @@ export async function recordInvoicePayment(form: FormData) {
       after: { invoiceId: invoice.id, amount: parsed.data.amount, currencyCode: invoice.currencyCode, method: parsed.data.method, reference: parsed.data.reference ?? null, status: "confirmed", invoiceStatus: nextStatus },
     });
   });
-  revalidatePath("/billing/invoices"); revalidatePath("/portal/invoices");
+  revalidatePath("/billing/invoices"); revalidatePath("/portal/invoices"); revalidatePath("/accounting/journals");
   redirect(`/billing/invoices/${parsed.data.invoiceId}?payment=1`);
 }
