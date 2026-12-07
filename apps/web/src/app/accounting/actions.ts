@@ -9,7 +9,7 @@ import { requirePermission } from "@platform/auth/permissions";
 import { db } from "@platform/db/client";
 import {
   auditLogs, clients, clientChartAccounts, clientFiscalYears,
-  clientJournalEntries, clientJournalLines,
+  clientJournalEntries, clientJournalLines, clientOpeningBalances,
 } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { getInternalSession } from "@/lib/auth";
@@ -73,6 +73,78 @@ export async function createFiscalYear(form: FormData) {
   });
   revalidatePath("/accounting/fiscal-years");
   redirect("/accounting/fiscal-years?created=1");
+}
+
+
+export async function createOpeningBalances(form: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "acc.opening_balances.manage");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const accountIds = form.getAll("accountId");
+  const debits = form.getAll("debit");
+  const credits = form.getAll("credit");
+  const parsed = z.object({
+    clientId: uuid, fiscalYearId: uuid,
+    currencyCode: z.string().trim().regex(/^[A-Z]{3}$/).default("EGP"),
+  }).safeParse({
+    clientId: textField(form, "clientId"),
+    fiscalYearId: textField(form, "fiscalYearId"),
+    currencyCode: textField(form, "currencyCode") || "EGP",
+  });
+  if (!parsed.success || accountIds.length !== debits.length || accountIds.length !== credits.length) {
+    redirect("/accounting/opening-balances?error=validation");
+  }
+  const amount = z.string().trim().regex(/^\\d{1,15}(?:\\.\\d{1,4})?$/);
+  const lines: Array<{ accountId: string; debit: string; credit: string }> = [];
+  for (let i = 0; i < accountIds.length; i++) {
+    const accountId = typeof accountIds[i] === "string" ? accountIds[i] : "";
+    const debitRaw = typeof debits[i] === "string" && debits[i].trim() ? debits[i].trim() : "0";
+    const creditRaw = typeof credits[i] === "string" && credits[i].trim() ? credits[i].trim() : "0";
+    if (!accountId || (debitRaw === "0" && creditRaw === "0")) continue;
+    if (!uuid.safeParse(accountId).success || !amount.safeParse(debitRaw).success || !amount.safeParse(creditRaw).success) {
+      redirect("/accounting/opening-balances?error=amount");
+    }
+    const debit = debitRaw === "0" ? "0" : decimal.parse(debitRaw);
+    const credit = creditRaw === "0" ? "0" : decimal.parse(creditRaw);
+    if ((debit === "0") === (credit === "0")) redirect("/accounting/opening-balances?error=one-side");
+    lines.push({ accountId, debit, credit });
+  }
+  if (lines.length < 2 || lines.length > 100) redirect("/accounting/opening-balances?error=line-count");
+  const debitTotal = lines.reduce((sum, line) => sum + (line.debit === "0" ? 0n : toUnits(line.debit)), 0n);
+  const creditTotal = lines.reduce((sum, line) => sum + (line.credit === "0" ? 0n : toUnits(line.credit)), 0n);
+  if (debitTotal <= 0n || debitTotal !== creditTotal) redirect("/accounting/opening-balances?error=unbalanced");
+  if (new Set(lines.map((line) => line.accountId)).size !== lines.length) redirect("/accounting/opening-balances?error=duplicate-account");
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const [year] = await tx.select().from(clientFiscalYears).where(and(
+      eq(clientFiscalYears.id, parsed.data.fiscalYearId),
+      eq(clientFiscalYears.clientId, parsed.data.clientId),
+    )).limit(1).for("update");
+    if (!year || year.status !== "open") throw new Error("السنة المالية غير موجودة أو مغلقة");
+    const accounts = await tx.select({
+      id: clientChartAccounts.id, active: clientChartAccounts.isActive, postable: clientChartAccounts.isPostable,
+    }).from(clientChartAccounts).where(and(
+      eq(clientChartAccounts.clientId, parsed.data.clientId),
+      inArray(clientChartAccounts.id, lines.map((line) => line.accountId)),
+    ));
+    if (accounts.length !== lines.length || accounts.some((account) => !account.active || !account.postable)) {
+      throw new Error("كل حساب افتتاحي يجب أن يكون نشطًا وقابلًا للترحيل ويتبع العميل نفسه");
+    }
+    await tx.insert(clientOpeningBalances).values(lines.map((line) => ({
+      clientId: parsed.data.clientId, fiscalYearId: year.id, accountId: line.accountId,
+      currencyCode: parsed.data.currencyCode, debit: line.debit, credit: line.credit,
+      createdBy: session.userId,
+    })));
+    await tx.insert(auditLogs).values({
+      actorType: "internal", actorId: session.userId, clientId: parsed.data.clientId,
+      entityType: "client_opening_balance", entityId: year.id, action: "create",
+      after: { fiscalYearId: year.id, currencyCode: parsed.data.currencyCode, lineCount: lines.length, debitTotal: String(debitTotal), creditTotal: String(creditTotal) },
+    });
+  });
+  revalidatePath("/accounting/opening-balances");
+  revalidatePath("/accounting/reports/general-ledger");
+  revalidatePath("/accounting/reports/trial-balance");
+  redirect("/accounting/opening-balances?created=1");
 }
 
 export async function createChartAccount(form: FormData) {
