@@ -10,7 +10,7 @@ import { withTenantScope } from "@platform/db/tenant";
 
 const labels: Record<string,string> = { lead:"محتمل", active:"نشط", suspended:"موقوف", terminated:"منتهي" };
 export default async function ClientDetailsPage({ params, searchParams }: { params: Promise<{ id:string }>; searchParams: Promise<{ updated?:string }> }) {
-  const session=await getInternalSession(); if(!session) redirect("/login"); requirePermission(session,"clients.view");
+  const session=await getInternalSession(); if(!session) redirect("/login?login=expired"); requirePermission(session,"clients.view");
   if(!db) throw new Error("قاعدة البيانات غير متصلة");
   const {id}=await params; const query=await searchParams;
   const [client]=await withTenantScope(db,{userType:"internal"},tx=>tx.select().from(clients).where(eq(clients.id,id)).limit(1));
