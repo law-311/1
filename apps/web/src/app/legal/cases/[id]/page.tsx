@@ -9,7 +9,7 @@ import { addLegalHearing,closeLegalCase,setLegalCaseVisibility,setLegalHearingVi
 
 const outcomeLabels:Record<string,string>={scheduled:"محددة",adjourned:"تأجيل",reserved:"حجز للحكم",judgment:"حكم",struck_out:"شطب",attendance_proved:"إثبات حضور",other:"أخرى"};
 export default async function LegalCaseDetails({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{hearing?:string;visibility?:string;closed?:string;error?:string}>}) {
- const session=await getInternalSession(); if(!session) redirect("/login");
+ const session=await getInternalSession(); if(!session) redirect("/login?login=expired");
  if(!session.permissions.has("legal.cases.view")&&!session.permissions.has("legal.hearings.manage")) redirect("/dashboard");
  if(!db) throw new Error("قاعدة البيانات غير متاحة");
  const {id}=await params; const [c]=await withTenantScope(db,{userType:"internal"},tx=>tx.select({
