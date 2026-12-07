@@ -14,7 +14,7 @@ const units: Record<string, string> = {
 
 export default async function ServicesPage({ searchParams }: { searchParams: Promise<{ error?: string; created?: string; updated?: string }> }) {
   const session = await getInternalSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/login?login=expired");
   if (!session.permissions.has("services.view") && !session.permissions.has("services.manage")) redirect("/dashboard?error=forbidden");
   if (!db) throw new Error("قاعدة البيانات غير متصلة");
   const [rows, departmentRows, query] = await Promise.all([
