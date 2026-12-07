@@ -13,7 +13,7 @@ const visibilityLabels: Record<string,string> = { internal: "داخلي — غي
 const confidentialityLabels: Record<string,string> = { normal: "عادي", restricted: "مقيد" };
 export default async function ClientDocumentsPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ published?: string; withdrawn?: string; archived?: string; error?: string }> }) {
   const session = await getInternalSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/login?login=expired");
   requirePermission(session, "docs.view");
   if (!db) throw new Error("قاعدة البيانات غير متاحة");
   const { id } = await params;
