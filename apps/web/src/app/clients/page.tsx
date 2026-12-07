@@ -11,7 +11,7 @@ const statusLabels: Record<string, string> = { lead: "محتمل", active: "نش
 
 export default async function ClientsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; archived?: string }> }) {
   const session = await getInternalSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/login?login=expired");
   requirePermission(session, "clients.view");
   const params = await searchParams;
   const q = (params.q || "").trim().slice(0, 100);
