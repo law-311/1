@@ -8,26 +8,29 @@ import { getInternalSession } from "@/lib/auth";
 import { createLegalCase } from "./actions";
 
 const statusLabels:Record<string,string>={open:"منظورة",suspended:"موقوفة",reserved:"محجوزة للحكم",judgment_issued:"صدر فيها حكم",closed:"مغلقة"};
-export default async function LegalCasesPage({searchParams}:{searchParams:Promise<{created?:string;error?:string}>}) {
+export default async function LegalCasesPage({searchParams}:{searchParams:Promise<{created?:string;error?:string;clientId?:string}>}) {
  const session=await getInternalSession(); if(!session) redirect("/login?login=expired");
  if(!session.permissions.has("legal.cases.view")&&!session.permissions.has("legal.cases.create")) redirect("/dashboard");
  if(!db) throw new Error("قاعدة البيانات غير متاحة");
  const query=await searchParams;
- const [rows,clientRows,lawyers]=await withTenantScope(db,{userType:"internal"},tx=>Promise.all([
+ const filterClientId = query.clientId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(query.clientId) ? query.clientId : undefined;
+ const [rows,clientRows,lawyers,selectedClient]=await withTenantScope(db,{userType:"internal"},tx=>Promise.all([
   tx.select({id:legalCases.id,caseNo:legalCases.caseNo,caseType:legalCases.caseType,court:legalCases.court,subject:legalCases.subject,status:legalCases.status,nextHearingAt:legalCases.nextHearingAt,clientName:clients.tradeName,lawyerName:users.fullName})
    .from(legalCases).innerJoin(clients,eq(legalCases.clientId,clients.id)).leftJoin(users,eq(legalCases.assignedLawyerId,users.id))
+   .where(filterClientId ? eq(legalCases.clientId,filterClientId) : undefined)
    .orderBy(desc(legalCases.createdAt)).limit(300),
   tx.select({id:clients.id,name:clients.tradeName}).from(clients).where(and(eq(clients.status,"active"),isNull(clients.deletedAt))).orderBy(clients.tradeName).limit(500),
   tx.select({id:users.id,name:users.fullName}).from(users).innerJoin(departments,eq(users.departmentId,departments.id)).where(and(eq(users.status,"active"),eq(departments.code,"legal"))).orderBy(users.fullName).limit(200),
+  filterClientId ? tx.select({id:clients.id,name:clients.tradeName}).from(clients).where(eq(clients.id,filterClientId)).limit(1) : Promise.resolve([]),
  ]));
  return <main className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-7xl">
- <Link href="/dashboard" className="text-sm text-[var(--blue)]">← لوحة التحكم</Link>
- <header className="mt-4"><p className="text-sm text-slate-500">القسم القانوني</p><h1 className="mt-1 text-3xl font-bold text-[var(--navy)]">القضايا والجلسات</h1><p className="mt-2 text-sm text-slate-500">ملفات القضايا، المحاكم والدوائر، المحامي المسؤول، ومواعيد الجلسات القادمة.</p></header>
- {query.created&&<p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم تسجيل القضية بنجاح.</p>}
- {query.error&&<p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">تعذر حفظ البيانات. راجع الحقول المطلوبة.</p>}
+ <Link href={filterClientId ? `/clients/${filterClientId}` : "/dashboard"} className="text-sm text-[var(--blue)]">← {filterClientId ? "ملف العميل" : "لوحة التحكم"}</Link>
+ <header className="mt-4"><p className="text-sm text-slate-500">القسم القانوني</p><h1 className="mt-1 text-3xl font-bold text-[var(--navy)]">القضايا والجلسات</h1><p className="mt-2 text-sm text-slate-500">{selectedClient[0] ? `ملفات القضايا الخاصة بـ${selectedClient[0].name}` : "ملفات القضايا، المحاكم والدوائر، المحامي المسؤول، ومواعيد الجلسات القادمة."}</p></header>
+ {query.created&&<p role="status" aria-live="polite" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم تسجيل القضية بنجاح.</p>}
+ {query.error&&<p role="alert" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">تعذر حفظ البيانات. راجع الحقول المطلوبة.</p>}
  {session.permissions.has("legal.cases.create")&&<section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-bold text-[var(--navy)]">فتح ملف قضية</h2>
  <form action={createLegalCase} className="mt-4 grid gap-3 md:grid-cols-2">
- <label className="grid gap-1 text-sm">العميل<select name="clientId" required className="rounded-lg border border-slate-300 bg-white p-2.5"><option value="">اختر العميل</option>{clientRows.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+ <label className="grid gap-1 text-sm">العميل<select name="clientId" required defaultValue={filterClientId || ""} className="rounded-lg border border-slate-300 bg-white p-2.5"><option value="">اختر العميل</option>{clientRows.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
  <label className="grid gap-1 text-sm">نوع القضية<input name="caseType" required minLength={2} maxLength={80} placeholder="مدني، تجاري، عمالي..." className="rounded-lg border border-slate-300 p-2.5"/></label>
  <label className="grid gap-1 text-sm">المحكمة<input name="court" required maxLength={180} className="rounded-lg border border-slate-300 p-2.5"/></label>
  <label className="grid gap-1 text-sm">الدائرة<input name="circuit" maxLength={180} className="rounded-lg border border-slate-300 p-2.5"/></label>
