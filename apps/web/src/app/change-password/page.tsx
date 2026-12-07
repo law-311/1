@@ -8,7 +8,7 @@ export default async function InternalPasswordChangePage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const session = await getInternalSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/login?login=expired");
   if (!session.mustChangePassword) redirect("/dashboard");
   const query = await searchParams;
 
