@@ -10,7 +10,7 @@ import { withTenantScope } from "@platform/db/tenant";
 
 export default async function NewClientPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const session = await getInternalSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/login?login=expired");
   requirePermission(session, "clients.create");
   const params = await searchParams;
   const managers = db ? await withTenantScope(db, { userType: "internal" }, (tx) => tx.select({ id: users.id, fullName: users.fullName }).from(users).where(eq(users.status, "active")).orderBy(asc(users.fullName))) : [];
