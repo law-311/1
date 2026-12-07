@@ -48,13 +48,13 @@ export default async function EditJournalDraftPage({ params, searchParams }: { p
       </div>
       <label className="block text-sm font-semibold">البيان<input name="description" required minLength={2} maxLength={2000} defaultValue={data.entry.description} className="mt-2 w-full rounded-xl border p-3"/></label>
       <h2 className="border-t pt-4 font-bold">بنود القيد</h2>
-      {data.lines.map((line)=><div key={line.lineNo} className="grid gap-3 rounded-xl border p-3 sm:grid-cols-[minmax(0,1fr)_8rem_8rem]">
-        <label className="text-xs font-semibold">الحساب<select name="accountId" required defaultValue={line.accountId} className="mt-1 w-full rounded-lg border p-2"><option value="">اختر الحساب</option>{data.accounts.map(account=><option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}</select></label>
+      {[...data.lines, ...Array.from({ length: 4 }, (_, index) => ({ lineNo: data.lines.length + index + 1, accountId: "", debit: "0", credit: "0", description: null }))].map((line)=><div key={line.lineNo} className="grid gap-3 rounded-xl border p-3 sm:grid-cols-[minmax(0,1fr)_8rem_8rem]">
+        <label className="text-xs font-semibold">الحساب<select name="accountId" defaultValue={line.accountId} className="mt-1 w-full rounded-lg border p-2"><option value="">اختر الحساب</option>{data.accounts.map(account=><option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}</select></label>
         <label className="text-xs font-semibold">مدين<input name="debit" type="number" min="0" step="0.0001" required defaultValue={String(line.debit)} className="mt-1 w-full rounded-lg border p-2"/></label>
         <label className="text-xs font-semibold">دائن<input name="credit" type="number" min="0" step="0.0001" required defaultValue={String(line.credit)} className="mt-1 w-full rounded-lg border p-2"/></label>
         <label className="text-xs font-semibold sm:col-span-3">بيان البند<input name="lineDescription" maxLength={500} defaultValue={line.description ?? ""} className="mt-1 w-full rounded-lg border p-2"/></label>
       </div>)}
-      <p className="rounded-xl bg-slate-50 p-3 text-xs leading-6 text-slate-600">يحافظ التعديل على عدد البنود الحالي. يجب أن يحتوي كل بند على مبلغ مدين أو دائن فقط، وأن يتساوى إجمالي الطرفين.</p>
+      <p className="rounded-xl bg-slate-50 p-3 text-xs leading-6 text-slate-600">يمكنك إضافة حتى أربعة بنود جديدة في كل عملية حفظ. لحذف بند، امسح الحساب واجعل المدين والدائن صفرًا. يجب أن يحتوي كل بند مستخدم على مبلغ مدين أو دائن فقط، وأن يتساوى إجمالي الطرفين.</p>
       <button className="rounded-xl bg-[var(--navy)] px-6 py-3 font-bold text-white">حفظ المسودة</button>
     </form>
   </div></main>;
