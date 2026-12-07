@@ -438,6 +438,15 @@ VALUES
   ('acc.entries.reverse', 'acc', 'entries.reverse', 'عكس القيود المرحلة', 'إنشاء قيد عكسي موثق لقيد مرحل')
 ON CONFLICT (code) DO NOTHING;
 
+-- Grant the newly introduced accounting capabilities to the established
+-- accounting and super-admin roles; existing role assignments are preserved.
+INSERT INTO public.role_permissions (role_id, permission_id)
+SELECT r.id, p.id
+FROM public.roles r
+JOIN public.permissions p ON p.code IN ('acc.fiscal_years.manage', 'acc.entries.reverse')
+WHERE r.code IN ('accountant', 'super_admin')
+ON CONFLICT DO NOTHING;
+
 COMMENT ON TABLE public.client_fiscal_years IS 'Financial years configured independently for each client company.';
 COMMENT ON TABLE public.client_chart_accounts IS 'Client-specific hierarchical chart of accounts; not shared with firm internal finances.';
 COMMENT ON TABLE public.client_journal_entries IS 'Double-entry journal headers. Posted entries are immutable and corrected through reversal entries.';
