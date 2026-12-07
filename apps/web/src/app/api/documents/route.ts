@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { and, desc, eq, isNull } from "drizzle-orm";
-import { sql } from "drizzle-orm";
+import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@platform/db/client";
 import { auditLogs, clients, documentVersions, documents, telegramFileRefs } from "@platform/db/schema";
 import { requirePermission } from "@platform/auth/permissions";
 import { getInternalSession } from "@/lib/auth";
 import { withTenantScope } from "@platform/db/tenant";
 import {
-  cleanOriginalName, MAX_DOCUMENT_BYTES, sha256Hex, verifyDocumentBytes,
+  cleanOriginalName, getObjectStorage, makeStorageKey, MAX_DOCUMENT_BYTES, sha256Hex, verifyDocumentBytes,
 } from "@/lib/document-storage";
 import { getTelegramConfig, telegramSendDocument } from "@/lib/telegram";
 
@@ -93,9 +93,40 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "نوع الملف غير مدعوم أو أن محتواه لا يطابق امتداده. المسموح PDF وJPG وPNG وDOCX وXLSX." }, { status: 415 });
   }
   const checksum = sha256Hex(bytes);
-  let telegramFile: Awaited<ReturnType<typeof telegramSendDocument>>;
+  const documentId = documentIdValue || randomUUID();
+  const versionId = randomUUID();
+  const storageKey = makeStorageKey(clientId, category, verified.extension);
+
+  let storage: ReturnType<typeof getObjectStorage>;
   try {
-    getTelegramConfig();
+    storage = getObjectStorage();
+    await storage.client.send(new PutObjectCommand({
+      Bucket: storage.bucket,
+      Key: storageKey,
+      Body: bytes,
+      ContentLength: bytes.length,
+      ContentType: verified.mimeType,
+      CacheControl: "private, no-store",
+      Metadata: {
+        checksum,
+        "client-id": clientId,
+        "document-id": documentId,
+        "version-id": versionId,
+      },
+    }));
+  } catch {
+    return NextResponse.json({
+      error: "تخزين S3 غير مهيأ أو تعذر الاتصال به. لم يتم تسجيل المستند أو إرساله إلى Telegram.",
+    }, { status: 503 });
+  }
+
+  // Keep the existing Telegram mirror behavior, but S3 remains the primary
+  // object store and the only storage key used by the download endpoint.
+  let telegramFile: Awaited<ReturnType<typeof telegramSendDocument>>;
+  let telegramChatId: string;
+  try {
+    const telegramConfig = getTelegramConfig();
+    telegramChatId = telegramConfig.chatId;
     telegramFile = await telegramSendDocument({
       bytes,
       fileName: originalName,
@@ -103,11 +134,13 @@ export async function POST(request: Request) {
       caption: "مستند: " + title + " | التصنيف: " + category + " | العميل: " + clientId,
     });
   } catch {
-    return NextResponse.json({ error: "تعذر إرسال الملف إلى قناة Telegram. تحقق من اتصال البوت وصلاحية النشر وحجم الملف." }, { status: 502 });
+    try {
+      await storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: storageKey }));
+    } catch {
+      console.error("S3 cleanup failed after Telegram mirror delivery error");
+    }
+    return NextResponse.json({ error: "تعذر إرسال النسخة الاحتياطية إلى Telegram. تم إلغاء تسجيل المستند." }, { status: 502 });
   }
-
-  const documentId = documentIdValue || randomUUID();
-  const versionId = randomUUID();
   try {
     const result = await withTenantScope(db, { userType: "internal" }, async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${documentId}))`);
@@ -132,33 +165,48 @@ export async function POST(request: Request) {
         });
       }
       await tx.insert(documentVersions).values({
-        id: versionId, documentId, versionNo, storageKey: "telegram:" + telegramFile.fileId, originalName,
+        id: versionId, documentId, versionNo, storageKey, originalName,
         mimeType: verified.mimeType, byteSize: bytes.length, checksum, uploadedBy: session.userId,
       });
       await tx.update(documents).set({ currentVersionId: versionId, updatedAt: new Date() }).where(eq(documents.id, documentId));
-      await tx.insert(telegramFileRefs).values({
-        documentVersionId: versionId,
-        chatId: getTelegramConfig().chatId,
-        messageId: telegramFile.messageId,
-        fileId: telegramFile.fileId,
-        fileUniqueId: telegramFile.fileUniqueId,
-        fileName: telegramFile.fileName,
-        mimeType: telegramFile.mimeType,
-        fileSize: telegramFile.fileSize,
-        checksum,
-      });
+      const telegramRefTableRows = await tx.execute(sql`select to_regclass('public.telegram_file_refs') is not null as available`);
+      const telegramReferenceIndexed = Boolean(
+        (telegramRefTableRows as unknown as Array<{ available?: boolean }>)[0]?.available,
+      );
+      if (telegramReferenceIndexed) {
+        await tx.insert(telegramFileRefs).values({
+          documentVersionId: versionId,
+          chatId: telegramChatId,
+          messageId: telegramFile.messageId,
+          fileId: telegramFile.fileId,
+          fileUniqueId: telegramFile.fileUniqueId,
+          fileName: telegramFile.fileName,
+          mimeType: telegramFile.mimeType,
+          fileSize: telegramFile.fileSize,
+          checksum,
+        });
+      }
       await tx.insert(auditLogs).values({
         actorType: "internal", actorId: session.userId, clientId,
         entityType: "document", entityId: documentId, action: existing ? "update" : "create",
-        after: { title, category, versionNo, originalName, byteSize: bytes.length, checksum, visibility: "internal", confidentiality },
+        after: {
+          title, category, versionNo, originalName, byteSize: bytes.length, checksum,
+          visibility: "internal", confidentiality, storage: "s3",
+          telegramMirror: "sent", telegramReferenceIndexed,
+        },
       });
-      return { documentId, versionId, versionNo };
+      return { documentId, versionId, versionNo, telegramReferenceIndexed };
     });
-    return NextResponse.json({ ok: true, storage: "telegram", ...result });
+    return NextResponse.json({ ok: true, storage: "s3", telegramMirror: "sent", ...result });
   } catch (error) {
+    try {
+      await storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: storageKey }));
+    } catch {
+      console.error("S3 cleanup failed after document database transaction error");
+    }
     if (error instanceof Error && error.message === "DOCUMENT_NOT_FOUND") {
       return NextResponse.json({ error: "المستند غير موجود لهذا العميل" }, { status: 404 });
     }
-    return NextResponse.json({ error: "تعذر تسجيل المستند. لم يُنشر الملف للعميل." }, { status: 500 });
+    return NextResponse.json({ error: "تعذر تسجيل المستند. تم تنظيف نسخة S3 إن أمكن، ولم يُنشر الملف للعميل." }, { status: 500 });
   }
 }
