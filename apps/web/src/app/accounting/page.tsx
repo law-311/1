@@ -17,6 +17,7 @@ export default async function AccountingHomePage() {
     { href: "/accounting/reports/general-ledger", title: "الأستاذ العام", description: "تفاصيل حركة الحساب والرصيد الجاري", permission: "acc.entries.view" },
     { href: "/accounting/reports/trial-balance", title: "ميزان المراجعة", description: "أرصدة الحسابات من القيود المرحلة", permission: "acc.entries.view" },
     { href: "/accounting/reports/income-statement", title: "قائمة الدخل", description: "الإيرادات والمصروفات والتكاليف خلال السنة المالية", permission: "acc.reports.view" },
+    { href: "/accounting/reports/balance-sheet", title: "قائمة المركز المالي", description: "الأصول والالتزامات وحقوق الملكية حسب العملة", permission: "acc.reports.view" },
   ];
   return <main dir="rtl" className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-7xl">
     <Link href="/dashboard" className="text-sm text-[var(--blue)]">← لوحة التحكم</Link>
