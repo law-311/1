@@ -10,7 +10,7 @@ import { getInternalSession } from "@/lib/auth";
 const visibilityLabels: Record<string,string> = { internal: "داخلي", client: "منشور للعميل" };
 export default async function DocumentsIndexPage() {
   const session = await getInternalSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/login?login=expired");
   requirePermission(session, "docs.view");
   if (!db) throw new Error("قاعدة البيانات غير متاحة");
   const rows = await withTenantScope(db, { userType: "internal" }, (tx) =>
