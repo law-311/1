@@ -27,7 +27,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   if (!db) throw new Error("قاعدة البيانات غير متاحة");
   const canCreateAcrossDepartments = session.permissions.has("tasks.view_all");
   const canCreateInScope = session.permissions.has("tasks.create")
-    && (canCreateAcrossDepartments || (session.permissions.has("tasks.view_department") && Boolean(session.departmentId)));
+    && canManageTaskDepartment(session.permissions, session.departmentId, session.departmentId ?? "");
   const params = await searchParams;
   const scope = session.permissions.has("tasks.view_all")
     ? undefined
