@@ -122,13 +122,13 @@ export async function createOpeningBalances(form: FormData) {
     )).limit(1).for("update");
     if (!year || year.status !== "open") throw new Error("السنة المالية غير موجودة أو مغلقة");
     const accounts = await tx.select({
-      id: clientChartAccounts.id, active: clientChartAccounts.isActive, postable: clientChartAccounts.isPostable,
+      id: clientChartAccounts.id, active: clientChartAccounts.isActive, postable: clientChartAccounts.isPostable, accountType: clientChartAccounts.accountType,
     }).from(clientChartAccounts).where(and(
       eq(clientChartAccounts.clientId, parsed.data.clientId),
       inArray(clientChartAccounts.id, lines.map((line) => line.accountId)),
     ));
-    if (accounts.length !== lines.length || accounts.some((account) => !account.active || !account.postable)) {
-      throw new Error("كل حساب افتتاحي يجب أن يكون نشطًا وقابلًا للترحيل ويتبع العميل نفسه");
+    if (accounts.length !== lines.length || accounts.some((account) => !account.active || !account.postable || !["asset", "liability", "equity"].includes(account.accountType))) {
+      throw new Error("الأرصدة الافتتاحية تقتصر على حسابات الأصول والالتزامات وحقوق الملكية النشطة والقابلة للترحيل التابعة للعميل نفسه");
     }
     await tx.insert(clientOpeningBalances).values(lines.map((line) => ({
       clientId: parsed.data.clientId, fiscalYearId: year.id, accountId: line.accountId,
