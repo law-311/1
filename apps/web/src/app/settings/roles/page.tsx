@@ -34,7 +34,7 @@ export default async function RolesPage({
   searchParams: Promise<{ error?: string; created?: string; saved?: string }>;
 }) {
   const session = await getInternalSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/login?login=expired");
   requirePermission(session, "settings.roles.manage");
   if (!db) throw new Error("قاعدة البيانات غير متصلة");
 
