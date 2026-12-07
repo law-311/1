@@ -26,7 +26,7 @@ export default async function OpeningBalancesPage({ searchParams }: { searchPara
       .from(clientFiscalYears).where(eq(clientFiscalYears.clientId, clientId)).orderBy(asc(clientFiscalYears.startDate)) : [];
     const accounts = clientId ? await tx.select({ id: clientChartAccounts.id, code: clientChartAccounts.accountCode, name: clientChartAccounts.nameAr })
       .from(clientChartAccounts).where(and(eq(clientChartAccounts.clientId, clientId), eq(clientChartAccounts.isActive, true), eq(clientChartAccounts.isPostable, true)))
-      .orderBy(asc(clientChartAccounts.accountCode)).limit(100) : [];
+      .orderBy(asc(clientChartAccounts.accountCode)).limit(500) : [];
     const balances = fiscalYearId ? await tx.select({
       accountId: clientOpeningBalances.accountId, code: clientChartAccounts.accountCode, name: clientChartAccounts.nameAr,
       debit: clientOpeningBalances.debit, credit: clientOpeningBalances.credit,
@@ -41,7 +41,7 @@ export default async function OpeningBalancesPage({ searchParams }: { searchPara
     validation: "راجع بيانات العميل والسنة والعملة.",
     amount: "أحد المبالغ غير صالح؛ استخدم أرقامًا حتى أربع منازل عشرية.",
     "one-side": "يجب إدخال المدين أو الدائن فقط لكل حساب.",
-    "line-count": "أدخل رصيدين افتتاحيين على الأقل، وبحد أقصى 100 حساب.",
+    "line-count": "أدخل رصيدين افتتاحيين على الأقل، وبحد أقصى 500 حساب.",
     unbalanced: "إجمالي الأرصدة الافتتاحية المدينة يجب أن يساوي إجمالي الأرصدة الدائنة.",
     "duplicate-account": "لا تكرر الحساب في النموذج نفسه.",
   };
