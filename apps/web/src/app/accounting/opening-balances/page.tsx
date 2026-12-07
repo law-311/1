@@ -8,7 +8,7 @@ import { withTenantScope } from "@platform/db/tenant";
 import { createOpeningBalances } from "../actions";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const money = (value: string | number) => Number(value).toFixed(4);
+const money = (value: string | number) => { const [whole, fraction = ""] = String(value).split("."); return `${whole}.${fraction.padEnd(4, "0").slice(0, 4)}`; };
 
 export default async function OpeningBalancesPage({ searchParams }: { searchParams: Promise<{ clientId?: string; fiscalYearId?: string; currencyCode?: string; error?: string; created?: string }> }) {
   const session = await getInternalSession();
@@ -27,7 +27,7 @@ export default async function OpeningBalancesPage({ searchParams }: { searchPara
     const accounts = clientId ? await tx.select({ id: clientChartAccounts.id, code: clientChartAccounts.accountCode, name: clientChartAccounts.nameAr })
       .from(clientChartAccounts).where(and(eq(clientChartAccounts.clientId, clientId), eq(clientChartAccounts.isActive, true), eq(clientChartAccounts.isPostable, true)))
       .orderBy(asc(clientChartAccounts.accountCode)).limit(500) : [];
-    const balances = fiscalYearId ? await tx.select({
+    const balances = clientId && fiscalYearId ? await tx.select({
       accountId: clientOpeningBalances.accountId, code: clientChartAccounts.accountCode, name: clientChartAccounts.nameAr,
       debit: clientOpeningBalances.debit, credit: clientOpeningBalances.credit,
     }).from(clientOpeningBalances).innerJoin(clientChartAccounts, eq(clientOpeningBalances.accountId, clientChartAccounts.id))
