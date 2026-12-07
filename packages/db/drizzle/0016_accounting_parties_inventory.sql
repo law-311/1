@@ -71,5 +71,18 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION public.prevent_client_inventory_movement_mutation()
+RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $
+BEGIN
+  RAISE EXCEPTION USING ERRCODE = '23514',
+    MESSAGE = 'Inventory movements are immutable; record a compensating adjustment instead.';
+END;
+$;
+CREATE TRIGGER client_inventory_movements_immutable
+BEFORE UPDATE OR DELETE ON public.client_inventory_movements
+FOR EACH ROW EXECUTE FUNCTION public.prevent_client_inventory_movement_mutation();
+
 COMMENT ON TABLE public.client_accounting_parties IS 'Client-owned counterparties for accounting subledgers.';
 COMMENT ON TABLE public.client_inventory_movements IS 'Immutable-by-application stock movements; on-hand quantities are derived from movement history.';
