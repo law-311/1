@@ -8,7 +8,7 @@ import { z } from "zod";
 import { requirePermission } from "@platform/auth/permissions";
 import { db } from "@platform/db/client";
 import {
-  auditLogs, clients, clientTaxObligations, clientTaxReturns,
+  auditLogs, clients, clientTaxProfiles, clientTaxObligations, clientTaxReturns,
   clientTaxReturnLines, clientTaxNotices,
 } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
