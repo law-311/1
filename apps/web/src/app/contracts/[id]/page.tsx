@@ -11,7 +11,7 @@ import { withTenantScope } from "@platform/db/tenant";
 
 const labels:Record<string,string>={draft:"مسودة",active:"ساري",expiring:"قارب على الانتهاء",expired:"منتهي",terminated:"مُنْهى",renewed:"مُجدد"};
 export default async function ContractDetailsPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{approved?:string;error?:string;annexCreated?:string;annexApproved?:string;renewed?:string;terminated?:string}>}) {
- const session=await getInternalSession(); if(!session) redirect("/login"); requirePermission(session,"contracts.view"); if(!db) throw new Error("قاعدة البيانات غير متصلة");
+ const session=await getInternalSession(); if(!session) redirect("/login?login=expired"); requirePermission(session,"contracts.view"); if(!db) throw new Error("قاعدة البيانات غير متصلة");
  const {id}=await params; const query=await searchParams;
  const [c]=await withTenantScope(db,{userType:"internal"},tx=>tx.select({contract:contracts,clientName:clients.legalNameAr,clientCode:clients.code,creator:users.fullName}).from(contracts).innerJoin(clients,eq(contracts.clientId,clients.id)).leftJoin(users,eq(contracts.createdBy,users.id)).where(and(eq(contracts.id,id),isNull(contracts.deletedAt))).limit(1));
  if(!c) notFound();
