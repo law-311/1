@@ -9,7 +9,7 @@ import { createLegalCase } from "./actions";
 
 const statusLabels:Record<string,string>={open:"منظورة",suspended:"موقوفة",reserved:"محجوزة للحكم",judgment_issued:"صدر فيها حكم",closed:"مغلقة"};
 export default async function LegalCasesPage({searchParams}:{searchParams:Promise<{created?:string;error?:string}>}) {
- const session=await getInternalSession(); if(!session) redirect("/login");
+ const session=await getInternalSession(); if(!session) redirect("/login?login=expired");
  if(!session.permissions.has("legal.cases.view")&&!session.permissions.has("legal.cases.create")) redirect("/dashboard");
  if(!db) throw new Error("قاعدة البيانات غير متاحة");
  const query=await searchParams;
