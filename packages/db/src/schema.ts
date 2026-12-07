@@ -441,6 +441,9 @@ export const clientFiscalYears = pgTable("client_fiscal_years", {
   uniqueIndex("client_fiscal_years_one_current_idx").on(t.clientId).where(sql`${t.isCurrent} = true`),
   index("client_fiscal_years_client_dates_idx").on(t.clientId, t.startDate, t.endDate),
   check("client_fiscal_years_dates_check", sql`${t.startDate} <= ${t.endDate}`),
+  check("client_fiscal_years_status_check", sql`${t.status} IN ('open','closed')`),
+  check("client_fiscal_years_next_entry_number_check", sql`${t.nextEntryNumber} > 0`),
+  check("client_fiscal_years_status_dates_check", sql`(${t.status} = 'open' AND ${t.closedAt} IS NULL AND ${t.closedBy} IS NULL) OR (${t.status} = 'closed' AND ${t.closedAt} IS NOT NULL AND ${t.closedBy} IS NOT NULL AND ${t.isCurrent} = false)`),
 ]);
 
 export const clientChartAccounts = pgTable("client_chart_accounts", {
@@ -536,5 +539,6 @@ export const clientJournalLines = pgTable("client_journal_lines", {
   }).onDelete("restrict"),
   index("client_journal_lines_client_account_idx").on(t.clientId, t.accountId),
   check("client_journal_lines_line_no_check", sql`${t.lineNo} > 0`),
+  check("client_journal_lines_amounts_nonnegative_check", sql`${t.debit} >= 0 AND ${t.credit} >= 0`),
   check("client_journal_lines_one_side_check", sql`(${t.debit} > 0 AND ${t.credit} = 0) OR (${t.credit} > 0 AND ${t.debit} = 0)`),
 ]);
