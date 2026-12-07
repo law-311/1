@@ -127,6 +127,46 @@ export async function createChartAccount(form: FormData) {
   redirect("/accounting/accounts?created=1");
 }
 
+export async function updateChartAccount(form: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "acc.coa.manage");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const parsed = z.object({
+    accountId: uuid, accountCode: z.string().trim().min(1).max(40),
+    nameAr: z.string().trim().min(2).max(180), nameEn: z.string().trim().max(180).optional(),
+    isActive: z.enum(["true", "false"]),
+  }).safeParse({
+    accountId: textField(form, "accountId"), accountCode: textField(form, "accountCode"),
+    nameAr: textField(form, "nameAr"), nameEn: textField(form, "nameEn") || undefined,
+    isActive: textField(form, "isActive"),
+  });
+  if (!parsed.success) redirect("/accounting/accounts?error=validation");
+  const data = parsed.data;
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const [account] = await tx.select().from(clientChartAccounts)
+      .where(eq(clientChartAccounts.id, data.accountId)).limit(1).for("update");
+    if (!account) throw new Error("الحساب غير موجود");
+    if (account.isActive && data.isActive === "false") {
+      const children = await tx.select({ id: clientChartAccounts.id }).from(clientChartAccounts)
+        .where(and(eq(clientChartAccounts.parentId, account.id), eq(clientChartAccounts.isActive, true))).limit(1);
+      if (children.length) throw new Error("لا يمكن إيقاف حساب له حسابات فرعية نشطة");
+    }
+    await tx.update(clientChartAccounts).set({
+      accountCode: data.accountCode, nameAr: data.nameAr, nameEn: data.nameEn ?? null,
+      isActive: data.isActive === "true", updatedAt: new Date(),
+    }).where(eq(clientChartAccounts.id, account.id));
+    await tx.insert(auditLogs).values({
+      actorType: "internal", actorId: session.userId, clientId: account.clientId,
+      entityType: "client_chart_account", entityId: account.id, action: "update",
+      before: { accountCode: account.accountCode, nameAr: account.nameAr, nameEn: account.nameEn, isActive: account.isActive },
+      after: { accountCode: data.accountCode, nameAr: data.nameAr, nameEn: data.nameEn ?? null, isActive: data.isActive === "true" },
+    });
+  });
+  revalidatePath("/accounting/accounts");
+  redirect("/accounting/accounts?updated=1");
+}
+
 export async function createJournalDraft(form: FormData) {
   const session = await getInternalSession();
   if (!session) redirect("/login");
