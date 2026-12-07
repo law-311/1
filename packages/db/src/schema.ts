@@ -571,3 +571,125 @@ export const clientOpeningBalances = pgTable("client_opening_balances", {
   check("client_opening_balances_amounts_check", sql`${t.debit} >= 0 AND ${t.credit} >= 0`),
   check("client_opening_balances_one_side_check", sql`(${t.debit} > 0 AND ${t.credit} = 0) OR (${t.credit} > 0 AND ${t.debit} = 0)`),
 ]);
+
+
+export const clientTaxProfiles = pgTable("client_tax_profiles", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: uuid("client_id").notNull().unique().references(() => clients.id, { onDelete: "restrict" }),
+  taxRegistrationNo: text("tax_registration_no"),
+  vatRegistrationNo: text("vat_registration_no"),
+  incomeTaxFileNo: text("income_tax_file_no"),
+  payrollTaxFileNo: text("payroll_tax_file_no"),
+  taxOffice: text("tax_office"),
+  activityDescription: text("activity_description"),
+  vatPeriod: text("vat_period").notNull().default("monthly"),
+  notes: text("notes"),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  check("client_tax_profiles_vat_period_check", sql`${t.vatPeriod} IN ('monthly','quarterly')`),
+]);
+
+export const clientTaxObligations = pgTable("client_tax_obligations", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
+  obligationType: text("obligation_type").notNull(),
+  periodStart: date("period_start").notNull(),
+  periodEnd: date("period_end").notNull(),
+  dueDate: date("due_date").notNull(),
+  status: text("status").notNull().default("pending"),
+  assignedTo: uuid("assigned_to").references(() => users.id, { onDelete: "set null" }),
+  externalReference: text("external_reference"),
+  notes: text("notes"),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("client_tax_obligations_client_period_unique").on(t.clientId, t.obligationType, t.periodStart, t.periodEnd),
+  uniqueIndex("client_tax_obligations_id_client_unique").on(t.id, t.clientId),
+  index("client_tax_obligations_due_status_idx").on(t.dueDate, t.status),
+  index("client_tax_obligations_client_idx").on(t.clientId, t.periodStart),
+  check("client_tax_obligations_period_check", sql`${t.periodStart} <= ${t.periodEnd}`),
+  check("client_tax_obligations_status_check", sql`${t.status} IN ('pending','in_progress','prepared','submitted','paid','overdue','cancelled')`),
+  check("client_tax_obligations_type_check", sql`${t.obligationType} IN ('vat','corporate_income','payroll','withholding','stamp','other')`),
+]);
+
+export const clientTaxReturns = pgTable("client_tax_returns", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
+  obligationId: uuid("obligation_id"),
+  returnType: text("return_type").notNull(),
+  periodStart: date("period_start").notNull(),
+  periodEnd: date("period_end").notNull(),
+  dueDate: date("due_date"),
+  status: text("status").notNull().default("draft"),
+  submissionChannel: text("submission_channel"),
+  submissionReference: text("submission_reference"),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  preparedBy: uuid("prepared_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "restrict" }),
+  approvedBy: uuid("approved_by").references(() => users.id, { onDelete: "restrict" }),
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("client_tax_returns_client_period_unique").on(t.clientId, t.returnType, t.periodStart, t.periodEnd),
+  uniqueIndex("client_tax_returns_id_client_unique").on(t.id, t.clientId),
+  foreignKey({
+    name: "client_tax_returns_obligation_fk",
+    columns: [t.obligationId, t.clientId],
+    foreignColumns: [clientTaxObligations.id, clientTaxObligations.clientId],
+  }).onDelete("restrict"),
+  index("client_tax_returns_client_status_idx").on(t.clientId, t.status, t.periodStart),
+  check("client_tax_returns_period_check", sql`${t.periodStart} <= ${t.periodEnd}`),
+  check("client_tax_returns_status_check", sql`${t.status} IN ('draft','in_review','approved','submitted','rejected')`),
+  check("client_tax_returns_submission_check", sql`(${t.status} <> 'submitted') OR (${t.submittedAt} IS NOT NULL AND ${t.submissionReference} IS NOT NULL AND ${t.submissionChannel} IS NOT NULL)`),
+  check("client_tax_returns_channel_check", sql`${t.submissionChannel} IS NULL OR ${t.submissionChannel} IN ('manual','official_portal')`),
+]);
+
+export const clientTaxReturnLines = pgTable("client_tax_return_lines", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  returnId: uuid("return_id").notNull(),
+  clientId: uuid("client_id").notNull(),
+  lineNo: integer("line_no").notNull(),
+  lineCode: text("line_code"),
+  description: text("description").notNull(),
+  taxableAmount: numeric("taxable_amount", { precision: 20, scale: 4 }).notNull().default("0"),
+  taxRate: numeric("tax_rate", { precision: 8, scale: 4 }).notNull().default("0"),
+  taxAmount: numeric("tax_amount", { precision: 20, scale: 4 }).notNull().default("0"),
+  currencyCode: varchar("currency_code", { length: 3 }).notNull().default("EGP"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("client_tax_return_lines_return_line_unique").on(t.returnId, t.lineNo),
+  foreignKey({
+    name: "client_tax_return_lines_return_fk",
+    columns: [t.returnId, t.clientId],
+    foreignColumns: [clientTaxReturns.id, clientTaxReturns.clientId],
+  }).onDelete("cascade"),
+  index("client_tax_return_lines_client_idx").on(t.clientId, t.returnId),
+  check("client_tax_return_lines_line_no_check", sql`${t.lineNo} > 0`),
+  check("client_tax_return_lines_amounts_check", sql`${t.taxableAmount} >= 0 AND ${t.taxRate} >= 0 AND ${t.taxRate} <= 100 AND ${t.taxAmount} >= 0`),
+  check("client_tax_return_lines_currency_check", sql`${t.currencyCode} ~ '^[A-Z]{3}$'`),
+]);
+
+export const clientTaxNotices = pgTable("client_tax_notices", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
+  authority: text("authority").notNull(),
+  noticeType: text("notice_type").notNull(),
+  referenceNo: text("reference_no"),
+  issueDate: date("issue_date").notNull(),
+  dueDate: date("due_date"),
+  status: text("status").notNull().default("open"),
+  assignedTo: uuid("assigned_to").references(() => users.id, { onDelete: "set null" }),
+  responseNotes: text("response_notes"),
+  sourceDocumentId: uuid("source_document_id").references(() => documents.id, { onDelete: "set null" }),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index("client_tax_notices_client_status_idx").on(t.clientId, t.status, t.dueDate),
+  check("client_tax_notices_status_check", sql`${t.status} IN ('open','in_progress','responded','closed')`),
+]);
