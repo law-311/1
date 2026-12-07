@@ -70,6 +70,7 @@ export async function createInvoiceDraft(form: FormData) {
   const subtotal = lines.reduce((sum, line) => sum + line.subtotal, 0n);
   const taxAmount = lines.reduce((sum, line) => sum + line.tax, 0n);
   const total = subtotal + taxAmount;
+  if (total <= 0n) redirect("/billing/invoices?error=validation");
   const id = randomUUID();
   await withTenantScope(db, { userType: "internal" }, async (tx) => {
     const [client] = await tx.select({ id: clients.id }).from(clients)
@@ -151,6 +152,7 @@ export async function recordInvoicePayment(form: FormData) {
   await withTenantScope(db, { userType: "internal" }, async (tx) => {
     const [invoice] = await tx.select().from(clientInvoices).where(eq(clientInvoices.id, parsed.data.invoiceId)).limit(1).for("update");
     if (!invoice || !["issued","partially_paid"].includes(invoice.status)) throw new Error("لا يمكن تسجيل دفعة على هذه الفاتورة");
+    if (parsed.data.paymentDate < invoice.issueDate) throw new Error("تاريخ الدفع لا يمكن أن يسبق تاريخ إصدار الفاتورة");
     const payments = await tx.select({ amount: clientInvoicePayments.amount }).from(clientInvoicePayments)
       .where(and(eq(clientInvoicePayments.invoiceId, invoice.id), eq(clientInvoicePayments.status, "confirmed")));
     const paid = payments.reduce((sum, row) => sum + toUnits(String(row.amount)), 0n);
