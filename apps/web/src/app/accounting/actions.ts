@@ -249,6 +249,80 @@ export async function createJournalDraft(form: FormData) {
   redirect("/accounting/journals?created=1");
 }
 
+export async function updateJournalDraft(form: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "acc.entries.create");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const accountIdsRaw = form.getAll("accountId");
+  const debits = form.getAll("debit");
+  const credits = form.getAll("credit");
+  const descriptions = form.getAll("lineDescription");
+  const parsed = z.object({
+    entryId: uuid, clientId: uuid, fiscalYearId: uuid, entryDate: isoDate,
+    description: z.string().trim().min(2).max(2000),
+    currencyCode: z.string().trim().regex(/^[A-Z]{3}$/).default("EGP"),
+    lines: z.array(z.object({
+      accountId: uuid, debit: z.string().trim().default("0"),
+      credit: z.string().trim().default("0"), description: z.string().trim().max(500).optional(),
+    })).min(2).max(100),
+  }).safeParse({
+    entryId: textField(form, "entryId"), clientId: textField(form, "clientId"),
+    fiscalYearId: textField(form, "fiscalYearId"), entryDate: textField(form, "entryDate"),
+    description: textField(form, "description"), currencyCode: textField(form, "currencyCode") || "EGP",
+    lines: accountIdsRaw.map((accountId, index) => ({
+      accountId: typeof accountId === "string" ? accountId : "",
+      debit: typeof debits[index] === "string" ? debits[index] : "0",
+      credit: typeof credits[index] === "string" ? credits[index] : "0",
+      description: typeof descriptions[index] === "string" ? descriptions[index] : "",
+    })).filter((line) => line.accountId || line.debit !== "0" || line.credit !== "0"),
+  });
+  if (!parsed.success) redirect("/accounting/journals?error=validation");
+  const data = parsed.data;
+  const normalized = data.lines.map((line) => ({
+    ...line, debit: Number(line.debit) === 0 ? "0" : decimal.parse(line.debit),
+    credit: Number(line.credit) === 0 ? "0" : decimal.parse(line.credit),
+  }));
+  if (normalized.some((line) => (line.debit === "0") === (line.credit === "0"))) redirect("/accounting/journals?error=line-amount");
+  const debitTotal = normalized.reduce((sum, line) => sum + (line.debit === "0" ? 0n : toUnits(line.debit)), 0n);
+  const creditTotal = normalized.reduce((sum, line) => sum + (line.credit === "0" ? 0n : toUnits(line.credit)), 0n);
+  if (debitTotal <= 0n || debitTotal !== creditTotal) redirect("/accounting/journals?error=unbalanced");
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const [entry] = await tx.select().from(clientJournalEntries).where(eq(clientJournalEntries.id, data.entryId)).limit(1).for("update");
+    if (!entry || entry.status !== "draft" || entry.clientId !== data.clientId) throw new Error("القيد غير موجود أو لم يعد مسودة");
+    const [year] = await tx.select().from(clientFiscalYears).where(and(
+      eq(clientFiscalYears.id, data.fiscalYearId), eq(clientFiscalYears.clientId, data.clientId),
+    )).limit(1).for("update");
+    if (!year || year.status !== "open" || data.entryDate < year.startDate || data.entryDate > year.endDate) {
+      throw new Error("السنة المالية مغلقة أو تاريخ القيد خارج نطاقها");
+    }
+    const uniqueAccountIds = [...new Set(normalized.map((line) => line.accountId))];
+    const accounts = await tx.select({ id: clientChartAccounts.id, isActive: clientChartAccounts.isActive, isPostable: clientChartAccounts.isPostable })
+      .from(clientChartAccounts).where(and(eq(clientChartAccounts.clientId, data.clientId), inArray(clientChartAccounts.id, uniqueAccountIds)));
+    if (accounts.length !== uniqueAccountIds.length || accounts.some((account) => !account.isActive || !account.isPostable)) {
+      throw new Error("توجد حسابات غير نشطة أو غير قابلة للترحيل");
+    }
+    await tx.delete(clientJournalLines).where(eq(clientJournalLines.entryId, entry.id));
+    await tx.insert(clientJournalLines).values(normalized.map((line, index) => ({
+      entryId: entry.id, clientId: entry.clientId, accountId: line.accountId, lineNo: index + 1,
+      description: line.description || null, debit: line.debit, credit: line.credit,
+    })));
+    await tx.update(clientJournalEntries).set({
+      fiscalYearId: year.id, entryDate: data.entryDate, description: data.description,
+      currencyCode: data.currencyCode, updatedAt: new Date(),
+    }).where(and(eq(clientJournalEntries.id, entry.id), eq(clientJournalEntries.status, "draft")));
+    await tx.insert(auditLogs).values({
+      actorType: "internal", actorId: session.userId, clientId: entry.clientId,
+      entityType: "client_journal_entry", entityId: entry.id, action: "update",
+      before: { entryNo: entry.entryNo, entryDate: entry.entryDate, fiscalYearId: entry.fiscalYearId, status: "draft" },
+      after: { entryNo: entry.entryNo, entryDate: data.entryDate, fiscalYearId: year.id, status: "draft", lineCount: normalized.length },
+    });
+  });
+  revalidatePath("/accounting/journals");
+  revalidatePath(`/accounting/journals/${data.entryId}`);
+  redirect(`/accounting/journals/${data.entryId}?updated=1`);
+}
+
 export async function postJournalEntry(form: FormData) {
   const session = await getInternalSession();
   if (!session) redirect("/login");
