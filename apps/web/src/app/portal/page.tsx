@@ -9,11 +9,11 @@ import { portalLogout } from "./login/actions";
 
 const contractLabels:Record<string,string>={active:"ساري",expiring:"قارب على الانتهاء",expired:"منتهي",terminated:"مُنْهى",renewed:"مُجدد"};
 export default async function PortalHomePage() {
- const session=await getClientSession(); if(!session) redirect("/portal/login"); if(!db) redirect("/portal/login");
+ const session=await getClientSession(); if(!session) redirect("/portal/login?login=expired"); if(!db) redirect("/portal/login?login=expired");
  const [client]=await withTenantScope(db,{userType:"client",clientId:session.clientId},tx=>tx.select({
   tradeName:clients.tradeName,legalName:clients.legalNameAr,code:clients.code,
  }).from(clients).where(eq(clients.id,session.clientId)).limit(1));
- if(!client) redirect("/portal/login");
+ if(!client) redirect("/portal/login?login=expired");
  const [account]=await withTenantScope(db,{userType:"client",clientId:session.clientId},tx=>tx.select({
   mustChangePassword:clientUsers.mustChangePassword,fullName:clientUsers.fullName,
  }).from(clientUsers).where(eq(clientUsers.id,session.userId)).limit(1));
