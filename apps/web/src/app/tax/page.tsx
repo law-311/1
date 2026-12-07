@@ -27,6 +27,7 @@ export default async function TaxHomePage() {
       .where(inArray(clientTaxNotices.status, ["open","in_progress"])).orderBy(asc(clientTaxNotices.dueDate)).limit(5),
   ]));
   const links = [
+    { href: "/tax/profiles", title: "الملفات الضريبية", desc: "أرقام التسجيل والملفات ومأمورية العميل", permission: "tax.files.manage" },
     { href: "/tax/obligations", title: "الالتزامات والمواعيد", desc: "مواعيد الإقرارات والسداد ومتابعة حالتها", permission: "tax.obligations.manage" },
     { href: "/tax/returns", title: "الإقرارات الضريبية", desc: "إعداد الإقرارات ومراجعتها وتوثيق الإيداع", permission: "tax.returns.prepare" },
     { href: "/tax/notices", title: "الإخطارات والمأموريات", desc: "تسجيل إخطارات الجهات والردود والمواعيد", permission: "tax.notices.manage" },
