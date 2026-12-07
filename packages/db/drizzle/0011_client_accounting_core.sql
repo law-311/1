@@ -309,7 +309,7 @@ DECLARE
   credit_total numeric(20,4);
   original_status text;
 BEGIN
-  IF OLD.status = 'draft' AND NEW.status = 'posted' THEN
+  IF NEW.status = 'posted' AND (TG_OP = 'INSERT' OR OLD.status = 'draft') THEN
     SELECT status, start_date, end_date
       INTO year_status, year_start, year_end
     FROM public.client_fiscal_years
@@ -381,7 +381,7 @@ BEGIN
 END;
 $$;
 CREATE TRIGGER client_journal_entries_validate_posting
-BEFORE UPDATE OF status ON public.client_journal_entries
+BEFORE INSERT OR UPDATE OF status ON public.client_journal_entries
 FOR EACH ROW EXECUTE FUNCTION public.validate_client_journal_entry_posting();
 
 -- All accounting data is internal. Client portal access is granted only to separately approved reports.
