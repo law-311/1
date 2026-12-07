@@ -773,3 +773,70 @@ export const clientInvoicePayments = pgTable("client_invoice_payments", {
   check("client_invoice_payments_method_check", sql`${t.method} IN ('cash','bank_transfer','card','cheque','other')`),
   check("client_invoice_payments_status_check", sql`${t.status} IN ('confirmed','reversed')`),
 ]);
+
+
+export const clientAccountingParties = pgTable("client_accounting_parties", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
+  partyCode: text("party_code").notNull(),
+  partyType: text("party_type").notNull(),
+  legalName: text("legal_name").notNull(),
+  taxRegistrationNo: text("tax_registration_no"),
+  commercialRegistrationNo: text("commercial_registration_no"),
+  contactName: text("contact_name"),
+  phone: text("phone"),
+  email: text("email"),
+  address: text("address"),
+  status: text("status").notNull().default("active"),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("client_accounting_parties_client_code_unique").on(t.clientId, t.partyCode),
+  uniqueIndex("client_accounting_parties_id_client_unique").on(t.id, t.clientId),
+  index("client_accounting_parties_client_type_idx").on(t.clientId, t.partyType, t.status),
+  check("client_accounting_parties_type_check", sql`${t.partyType} IN ('customer','supplier','both')`),
+  check("client_accounting_parties_status_check", sql`${t.status} IN ('active','inactive')`),
+]);
+
+export const clientInventoryItems = pgTable("client_inventory_items", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
+  sku: text("sku").notNull(),
+  name: text("name").notNull(),
+  unit: text("unit").notNull(),
+  reorderLevel: numeric("reorder_level", { precision: 20, scale: 4 }).notNull().default("0"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("client_inventory_items_client_sku_unique").on(t.clientId, t.sku),
+  uniqueIndex("client_inventory_items_id_client_unique").on(t.id, t.clientId),
+  index("client_inventory_items_client_active_idx").on(t.clientId, t.isActive),
+  check("client_inventory_items_reorder_check", sql`${t.reorderLevel} >= 0`),
+]);
+
+export const clientInventoryMovements = pgTable("client_inventory_movements", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: uuid("client_id").notNull(),
+  itemId: uuid("item_id").notNull(),
+  movementType: text("movement_type").notNull(),
+  movementDate: date("movement_date").notNull(),
+  quantity: numeric("quantity", { precision: 20, scale: 4 }).notNull(),
+  unitCost: numeric("unit_cost", { precision: 20, scale: 4 }).notNull().default("0"),
+  reference: text("reference"),
+  notes: text("notes"),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  foreignKey({
+    name: "client_inventory_movements_item_fk",
+    columns: [t.itemId, t.clientId],
+    foreignColumns: [clientInventoryItems.id, clientInventoryItems.clientId],
+  }).onDelete("restrict"),
+  index("client_inventory_movements_client_item_date_idx").on(t.clientId, t.itemId, t.movementDate),
+  check("client_inventory_movements_type_check", sql`${t.movementType} IN ('in','out','adjustment')`),
+  check("client_inventory_movements_quantity_check", sql`(${t.movementType} IN ('in','out') AND ${t.quantity} > 0) OR (${t.movementType} = 'adjustment' AND ${t.quantity} <> 0)`),
+  check("client_inventory_movements_cost_check", sql`${t.unitCost} >= 0`),
+]);
