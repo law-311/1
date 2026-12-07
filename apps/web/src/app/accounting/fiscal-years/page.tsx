@@ -2,7 +2,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { asc, desc, eq } from "drizzle-orm";
 import { getInternalSession } from "@/lib/auth";
-import { requirePermission } from "@platform/auth/permissions";
 import { db } from "@platform/db/client";
 import { clients, clientFiscalYears } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
