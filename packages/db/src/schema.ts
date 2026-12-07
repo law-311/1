@@ -840,3 +840,23 @@ export const clientInventoryMovements = pgTable("client_inventory_movements", {
   check("client_inventory_movements_quantity_check", sql`(${t.movementType} IN ('in','out') AND ${t.quantity} > 0) OR (${t.movementType} = 'adjustment' AND ${t.quantity} <> 0)`),
   check("client_inventory_movements_cost_check", sql`${t.unitCost} >= 0`),
 ]);
+
+
+export const clientAccountingAccountMappings = pgTable("client_accounting_account_mappings", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
+  mappingType: text("mapping_type").notNull(),
+  accountId: uuid("account_id").notNull(),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("client_accounting_account_mappings_client_type_unique").on(t.clientId, t.mappingType),
+  foreignKey({
+    name: "client_accounting_account_mappings_account_fk",
+    columns: [t.accountId, t.clientId],
+    foreignColumns: [clientChartAccounts.id, clientChartAccounts.clientId],
+  }).onDelete("restrict"),
+  check("client_accounting_account_mappings_type_check", sql`${t.mappingType} IN ('receivable','sales_revenue','output_tax','payment_cash','payment_bank_transfer','payment_card','payment_cheque','payment_other')`),
+]);
