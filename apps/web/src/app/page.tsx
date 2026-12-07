@@ -13,7 +13,7 @@ export default function HomePage() {
   return (
     <main className="min-h-screen overflow-hidden">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-4">
+        <div className="mx-auto flex max-w-7xl flex-col items-stretch justify-between gap-4 px-5 py-4 sm:flex-row sm:items-center">
           <Link href="/" className="flex items-center gap-3" aria-label="الصفحة الرئيسية">
             <span className="grid size-12 place-items-center rounded-2xl bg-[var(--navy)] text-lg font-extrabold text-white shadow-sm">AH</span>
             <span>
@@ -21,21 +21,21 @@ export default function HomePage() {
               <span className="mt-1 block text-xs text-slate-500">القانونية · المحاسبية · الضريبية</span>
             </span>
           </Link>
-          <nav className="flex flex-wrap items-center gap-2">
-            <Link href="/portal/login" className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-[var(--navy)] hover:border-[var(--blue)]">بوابة العميل</Link>
-            <Link href="/login" className="rounded-xl bg-[var(--navy)] px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[var(--navy-soft)]">دخول فريق المكتب</Link>
+          <nav className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+            <Link href="/portal/login" className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-[var(--navy)] hover:border-[var(--blue)] sm:w-auto">بوابة العميل</Link>
+            <Link href="/login" className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-[var(--navy)] px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[var(--navy-soft)] sm:w-auto">دخول فريق المكتب</Link>
           </nav>
         </div>
       </header>
 
       <section className="relative">
         <div className="absolute inset-0 bg-gradient-to-bl from-blue-50 via-white to-amber-50" />
-        <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-5 py-16 md:grid-cols-[1.15fr_.85fr] md:py-24">
+        <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-5 py-16 lg:grid-cols-[1.15fr_.85fr] md:py-20 lg:py-24">
           <div>
             <span className="inline-flex items-center gap-2 rounded-full border border-blue-100 bg-white/80 px-4 py-2 text-xs font-bold text-[var(--blue)]">
               <span className="size-2 rounded-full bg-emerald-500" /> منصة موحدة لإدارة أعمال المكتب والعملاء
             </span>
-            <h1 className="mt-6 max-w-3xl text-4xl font-black leading-[1.35] text-[var(--navy)] md:text-6xl">
+            <h1 className="mt-6 max-w-3xl text-4xl font-black leading-[1.35] text-[var(--navy)] lg:text-6xl">
               كل أعمال مكتبك، <span className="text-[var(--blue)]">في مكان واحد</span>
             </h1>
             <p className="mt-6 max-w-2xl text-base leading-8 text-slate-600 md:text-lg">
@@ -83,7 +83,7 @@ export default function HomePage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {features.map((feature) => (
             <article key={feature.number} className="rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg">
-              <span className="text-xs font-extrabold tracking-widest text-[var(--gold)]">{feature.number}</span>
+              <span className="text-xs font-extrabold tracking-widest text-[#a67c00]">{feature.number}</span>
               <h3 className="mt-4 text-lg font-bold text-[var(--navy)]">{feature.title}</h3>
               <p className="mt-2 text-sm leading-7 text-slate-500">{feature.description}</p>
             </article>
@@ -92,9 +92,9 @@ export default function HomePage() {
       </section>
 
       <footer className="border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-xs text-slate-500">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-sm text-slate-600">
           <span>منصة إدارة الخدمات المتكاملة</span>
-          <div className="flex gap-4"><Link href="/login" className="hover:text-[var(--blue)]">دخول المكتب</Link><Link href="/portal/login" className="hover:text-[var(--blue)]">بوابة العميل</Link></div>
+          <div className="flex flex-wrap gap-2"><Link href="/login" className="inline-flex min-h-11 items-center rounded-lg px-3 hover:text-[var(--blue)]">دخول المكتب</Link><Link href="/portal/login" className="inline-flex min-h-11 items-center rounded-lg px-3 hover:text-[var(--blue)]">بوابة العميل</Link></div>
         </div>
       </footer>
     </main>

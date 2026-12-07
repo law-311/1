@@ -7,7 +7,7 @@ export default function LoginPage() {
         <div className="mb-8 flex items-center gap-3">
           <div className="grid size-12 place-items-center rounded-xl bg-[var(--navy)] font-bold text-white">AH</div>
           <div>
-            <h1 className="font-bold text-[var(--navy)]">دخول النظام الداخلي</h1>
+            <h1 className="text-2xl font-extrabold leading-8 text-[var(--navy)]">دخول النظام الداخلي</h1>
             <p className="mt-1 text-xs text-slate-500">منصة إدارة الخدمات المتكاملة</p>
           </div>
         </div>
