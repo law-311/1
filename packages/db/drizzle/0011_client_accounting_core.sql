@@ -239,7 +239,7 @@ CREATE FUNCTION public.guard_client_journal_line_mutation()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public
-AS $
+AS $$
 DECLARE
   target_entry_id uuid;
   entry_status text;
@@ -279,7 +279,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$;
+$$;
 CREATE TRIGGER client_journal_lines_draft_only
 BEFORE INSERT OR UPDATE OR DELETE ON public.client_journal_lines
 FOR EACH ROW EXECUTE FUNCTION public.guard_client_journal_line_mutation();
