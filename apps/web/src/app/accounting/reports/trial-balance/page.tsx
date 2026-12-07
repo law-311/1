@@ -6,7 +6,7 @@ import { db } from "@platform/db/client";
 import { clients, clientFiscalYears, clientChartAccounts, clientJournalEntries, clientJournalLines } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 
-const units = (value: string | number) => {
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;\nconst units = (value: string | number) => {
   const [whole, fraction = ""] = String(value).split(".");
   return BigInt(whole || "0") * 10000n + BigInt(fraction.padEnd(4, "0").slice(0, 4));
 };
@@ -17,7 +17,7 @@ export default async function TrialBalancePage({ searchParams }: { searchParams:
   if (!session) redirect("/login?login=expired");
   if (!session.permissions.has("acc.entries.view")) redirect("/dashboard");
   if (!db) throw new Error("قاعدة البيانات غير متاحة");
-  const filters = await searchParams;
+  const rawFilters = await searchParams;\n  const filters = { clientId: rawFilters.clientId && uuidPattern.test(rawFilters.clientId) ? rawFilters.clientId : undefined, fiscalYearId: rawFilters.fiscalYearId && uuidPattern.test(rawFilters.fiscalYearId) ? rawFilters.fiscalYearId : undefined };
   const options = await withTenantScope(db, { userType: "internal" }, async (tx) => {
     const clientRows = await tx.select({ id: clients.id, code: clients.code, name: clients.tradeName, legalName: clients.legalNameAr }).from(clients).where(eq(clients.status, "active")).orderBy(asc(clients.tradeName));
     const years = filters.clientId ? await tx.select({ id: clientFiscalYears.id, code: clientFiscalYears.code, name: clientFiscalYears.name }).from(clientFiscalYears).where(eq(clientFiscalYears.clientId, filters.clientId)).orderBy(asc(clientFiscalYears.startDate)) : [];
