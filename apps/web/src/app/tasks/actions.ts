@@ -149,7 +149,7 @@ export async function assignTask(formData: FormData) {
 
   try {
   await withTenantScope(db, { userType: "internal" }, async (tx) => {
-    const [task] = await tx.select().from(tasks).where(eq(tasks.id, parsed.data.taskId)).limit(1);
+    const [task] = await tx.select().from(tasks).where(eq(tasks.id, parsed.data.taskId)).limit(1).for("update");
     if (!task || !["new", "postponed", "needs_revision"].includes(task.status)) throw new Error("لا يمكن إسناد المهمة في حالتها الحالية");
     if (!canManageTaskDepartment(session.permissions, session.departmentId, task.departmentId)) throw new Error("لا يمكنك إسناد مهام خارج نطاق قسمك");
     const employees = await tx.select({ id: users.id, departmentId: users.departmentId })
@@ -163,7 +163,6 @@ export async function assignTask(formData: FormData) {
     }).where(and(
       eq(tasks.id, task.id),
       eq(tasks.status, task.status),
-      eq(tasks.updatedAt, task.updatedAt),
     )).returning({ id: tasks.id });
     if (!updatedTask) throw new Error("تغيرت المهمة بالتزامن؛ أعد تحميل الصفحة وحاول مرة أخرى");
     await tx.insert(taskStatusHistory).values({
@@ -208,7 +207,7 @@ export async function transitionTask(formData: FormData) {
 
   try {
     await withTenantScope(db, { userType: "internal" }, async (tx) => {
-      const [task] = await tx.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
+      const [task] = await tx.select().from(tasks).where(eq(tasks.id, taskId)).limit(1).for("update");
       if (!task) throw new Error("المهمة غير موجودة");
       if (!transitions[task.status]?.includes(status)) throw new Error("انتقال الحالة المطلوب غير مسموح");
       const canManageDepartment = canManageTaskDepartment(session.permissions, session.departmentId, task.departmentId);
@@ -228,7 +227,7 @@ export async function transitionTask(formData: FormData) {
       const [updatedTask] = await tx.update(tasks).set({
         status, completedAt: status === "delivered" ? new Date() : task.completedAt,
         updatedAt: new Date(),
-      }).where(and(eq(tasks.id, taskId), eq(tasks.status, task.status), eq(tasks.updatedAt, task.updatedAt))).returning({ id: tasks.id });
+      }).where(and(eq(tasks.id, taskId), eq(tasks.status, task.status))).returning({ id: tasks.id });
       if (!updatedTask) throw new Error("تغيرت حالة المهمة بالتزامن؛ أعد تحميل الصفحة وحاول مرة أخرى");
       await tx.insert(taskStatusHistory).values({
         taskId, clientId: task.clientId, fromStatus: task.status, toStatus: status,
@@ -267,7 +266,7 @@ export async function setTaskPortalVisibility(formData: FormData) {
   if (!parsed.success) redirect("/tasks?error=validation");
   try {
     await withTenantScope(db, { userType: "internal" }, async (tx) => {
-      const [task] = await tx.select().from(tasks).where(eq(tasks.id, parsed.data.taskId)).limit(1);
+      const [task] = await tx.select().from(tasks).where(eq(tasks.id, parsed.data.taskId)).limit(1).for("update");
       if (!task) throw new Error("المهمة غير موجودة");
       const canManageDepartment = canManageTaskDepartment(session.permissions, session.departmentId, task.departmentId);
       if (!canManageDepartment && task.assigneeId !== session.userId && task.reviewerId !== session.userId && task.createdBy !== session.userId) {
@@ -283,13 +282,11 @@ export async function setTaskPortalVisibility(formData: FormData) {
         ? and(
             eq(tasks.id, task.id),
             eq(tasks.clientVisible, task.clientVisible),
-            eq(tasks.updatedAt, task.updatedAt),
             inArray(tasks.status, ["approved", "delivered"]),
           )
         : and(
             eq(tasks.id, task.id),
             eq(tasks.clientVisible, task.clientVisible),
-            eq(tasks.updatedAt, task.updatedAt),
           );
       const [updatedTask] = await tx.update(tasks).set({
         clientVisible: parsed.data.visible === "true",
