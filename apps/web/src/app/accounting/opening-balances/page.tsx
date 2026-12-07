@@ -10,7 +10,7 @@ import { createOpeningBalances, carryForwardOpeningBalances } from "../actions";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const money = (value: string | number) => { const [whole, fraction = ""] = String(value).split("."); return `${whole}.${fraction.padEnd(4, "0").slice(0, 4)}`; };
 
-export default async function OpeningBalancesPage({ searchParams }: { searchParams: Promise<{ clientId?: string; fiscalYearId?: string; currencyCode?: string; error?: string; created?: string }> }) {
+export default async function OpeningBalancesPage({ searchParams }: { searchParams: Promise<{ clientId?: string; fiscalYearId?: string; currencyCode?: string; error?: string; created?: string; carried?: string }> }) {
   const session = await getInternalSession();
   if (!session) redirect("/login?login=expired");
   if (!session.permissions.has("acc.opening_balances.manage") && !session.permissions.has("acc.entries.view")) redirect("/dashboard");
