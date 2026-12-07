@@ -95,18 +95,18 @@ export async function createOpeningBalances(form: FormData) {
   if (!parsed.success || accountIds.length !== debits.length || accountIds.length !== credits.length) {
     redirect("/accounting/opening-balances?error=validation");
   }
-  const amount = z.string().trim().regex(/^\\d{1,15}(?:\\.\\d{1,4})?$/);
+  const amount = z.string().trim().regex(/^\d{1,15}(?:\.\d{1,4})?$/);
   const lines: Array<{ accountId: string; debit: string; credit: string }> = [];
   for (let i = 0; i < accountIds.length; i++) {
     const accountId = typeof accountIds[i] === "string" ? accountIds[i] : "";
     const debitRaw = typeof debits[i] === "string" && debits[i].trim() ? debits[i].trim() : "0";
     const creditRaw = typeof credits[i] === "string" && credits[i].trim() ? credits[i].trim() : "0";
-    if (!accountId || (debitRaw === "0" && creditRaw === "0")) continue;
     if (!uuid.safeParse(accountId).success || !amount.safeParse(debitRaw).success || !amount.safeParse(creditRaw).success) {
       redirect("/accounting/opening-balances?error=amount");
     }
-    const debit = debitRaw === "0" ? "0" : decimal.parse(debitRaw);
-    const credit = creditRaw === "0" ? "0" : decimal.parse(creditRaw);
+    const debit = /^0(?:\.0{1,4})?$/.test(debitRaw) ? "0" : decimal.parse(debitRaw);
+    const credit = /^0(?:\.0{1,4})?$/.test(creditRaw) ? "0" : decimal.parse(creditRaw);
+    if (debit === "0" && credit === "0") continue;
     if ((debit === "0") === (credit === "0")) redirect("/accounting/opening-balances?error=one-side");
     lines.push({ accountId, debit, credit });
   }
