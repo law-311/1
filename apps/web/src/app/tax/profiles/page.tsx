@@ -13,7 +13,7 @@ export default async function TaxProfilesPage({ searchParams }: { searchParams: 
   if (!session.permissions.has("tax.files.view") && !session.permissions.has("tax.files.manage")) redirect("/dashboard");
   if (!db) throw new Error("قاعدة البيانات غير متاحة");
   const raw = await searchParams;
-  const clientId = raw.clientId || "";
+  const clientId = raw.clientId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(raw.clientId) ? raw.clientId : "";
   const [clientsRows, profile] = await withTenantScope(db, { userType: "internal" }, async (tx) => Promise.all([
     tx.select({ id: clients.id, code: clients.code, name: clients.tradeName, legalName: clients.legalNameAr })
       .from(clients).where(eq(clients.status, "active")).orderBy(asc(clients.tradeName)).limit(500),
