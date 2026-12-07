@@ -250,3 +250,58 @@ export async function postJournalEntry(form: FormData) {
   revalidatePath(`/accounting/journals/${entryId.data}`);
   redirect("/accounting/journals?posted=1");
 }
+
+
+export async function closeFiscalYear(form: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "acc.periods.close");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const parsedId = uuid.safeParse(textField(form, "yearId"));
+  if (!parsedId.success) redirect("/accounting/fiscal-years?error=validation");
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const [year] = await tx.select().from(clientFiscalYears).where(eq(clientFiscalYears.id, parsedId.data)).limit(1).for("update");
+    if (!year || year.status !== "open") throw new Error("السنة المالية غير موجودة أو مغلقة بالفعل");
+    const drafts = await tx.select({ id: clientJournalEntries.id }).from(clientJournalEntries)
+      .where(and(eq(clientJournalEntries.fiscalYearId, year.id), eq(clientJournalEntries.status, "draft"))).limit(1);
+    if (drafts.length) throw new Error("لا يمكن إقفال سنة مالية تحتوي على قيود مسودة");
+    await tx.update(clientFiscalYears).set({ status: "closed", isCurrent: false, closedBy: session.userId, closedAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(clientFiscalYears.id, year.id), eq(clientFiscalYears.status, "open")));
+    await tx.insert(auditLogs).values({ actorType: "internal", actorId: session.userId, clientId: year.clientId, entityType: "client_fiscal_year", entityId: year.id, action: "close", before: { status: "open", isCurrent: year.isCurrent }, after: { status: "closed", isCurrent: false } });
+  });
+  revalidatePath("/accounting/fiscal-years");
+  redirect("/accounting/fiscal-years?closed=1");
+}
+
+export async function reverseJournalEntry(form: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "acc.entries.reverse");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const parsed = z.object({ entryId: uuid, fiscalYearId: uuid, entryDate: isoDate, description: z.string().trim().min(2).max(2000) }).safeParse({
+    entryId: textField(form, "entryId"), fiscalYearId: textField(form, "fiscalYearId"), entryDate: textField(form, "entryDate"), description: textField(form, "description"),
+  });
+  if (!parsed.success) redirect("/accounting/journals?error=reverse-validation");
+  const reversalId = randomUUID();
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const [original] = await tx.select().from(clientJournalEntries).where(eq(clientJournalEntries.id, parsed.data.entryId)).limit(1).for("update");
+    if (!original || original.status !== "posted") throw new Error("لا يمكن عكس قيد غير مرحل");
+    const [year] = await tx.select().from(clientFiscalYears).where(and(eq(clientFiscalYears.id, parsed.data.fiscalYearId), eq(clientFiscalYears.clientId, original.clientId))).limit(1).for("update");
+    if (!year || year.status !== "open" || parsed.data.entryDate < year.startDate || parsed.data.entryDate > year.endDate) throw new Error("السنة المالية المختارة غير مفتوحة أو التاريخ خارج نطاقها");
+    const existing = await tx.select({ id: clientJournalEntries.id }).from(clientJournalEntries).where(eq(clientJournalEntries.reversalOfId, original.id)).limit(1);
+    if (existing.length) throw new Error("سبق إنشاء قيد عكسي لهذا القيد");
+    const lines = await tx.select({ accountId: clientJournalLines.accountId, lineNo: clientJournalLines.lineNo, description: clientJournalLines.description, debit: clientJournalLines.debit, credit: clientJournalLines.credit })
+      .from(clientJournalLines).where(eq(clientJournalLines.entryId, original.id)).orderBy(asc(clientJournalLines.lineNo));
+    if (lines.length < 2) throw new Error("القيد الأصلي لا يحتوي بنودًا كافية للعكس");
+    const entryNo = `${year.code}-${String(year.nextEntryNumber).padStart(6, "0")}`;
+    await tx.update(clientFiscalYears).set({ nextEntryNumber: year.nextEntryNumber + 1, updatedAt: new Date() }).where(eq(clientFiscalYears.id, year.id));
+    await tx.insert(clientJournalEntries).values({ id: reversalId, clientId: original.clientId, fiscalYearId: year.id, entryNo, entryDate: parsed.data.entryDate, description: parsed.data.description, currencyCode: original.currencyCode, status: "draft", reversalOfId: original.id, createdBy: session.userId });
+    await tx.insert(clientJournalLines).values(lines.map((line, index) => ({ entryId: reversalId, clientId: original.clientId, accountId: line.accountId, lineNo: index + 1, description: line.description, debit: String(line.credit), credit: String(line.debit) })));
+    await tx.update(clientJournalEntries).set({ status: "posted", postedBy: session.userId, postedAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(clientJournalEntries.id, reversalId), eq(clientJournalEntries.status, "draft")));
+    await tx.insert(auditLogs).values({ actorType: "internal", actorId: session.userId, clientId: original.clientId, entityType: "client_journal_entry", entityId: reversalId, action: "reverse", before: { originalEntryId: original.id, originalEntryNo: original.entryNo }, after: { reversalEntryNo: entryNo, status: "posted", fiscalYearId: year.id, lineCount: lines.length } });
+  });
+  revalidatePath("/accounting/journals");
+  revalidatePath(`/accounting/journals/${parsed.data.entryId}`);
+  redirect(`/accounting/journals/${reversalId}`);
+}
