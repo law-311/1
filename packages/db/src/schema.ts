@@ -693,3 +693,83 @@ export const clientTaxNotices = pgTable("client_tax_notices", {
   index("client_tax_notices_client_status_idx").on(t.clientId, t.status, t.dueDate),
   check("client_tax_notices_status_check", sql`${t.status} IN ('open','in_progress','responded','closed')`),
 ]);
+
+
+export const clientInvoices = pgTable("client_invoices", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
+  invoiceNo: text("invoice_no").notNull(),
+  issueDate: date("issue_date").notNull(),
+  dueDate: date("due_date").notNull(),
+  currencyCode: varchar("currency_code", { length: 3 }).notNull().default("EGP"),
+  subtotal: numeric("subtotal", { precision: 20, scale: 4 }).notNull().default("0"),
+  taxAmount: numeric("tax_amount", { precision: 20, scale: 4 }).notNull().default("0"),
+  totalAmount: numeric("total_amount", { precision: 20, scale: 4 }).notNull().default("0"),
+  status: text("status").notNull().default("draft"),
+  clientVisible: boolean("client_visible").notNull().default(false),
+  issuedAt: timestamp("issued_at", { withTimezone: true }),
+  approvedBy: uuid("approved_by").references(() => users.id, { onDelete: "restrict" }),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("client_invoices_client_no_unique").on(t.clientId, t.invoiceNo),
+  uniqueIndex("client_invoices_id_client_unique").on(t.id, t.clientId),
+  index("client_invoices_client_status_date_idx").on(t.clientId, t.status, t.issueDate),
+  check("client_invoices_currency_check", sql`${t.currencyCode} ~ '^[A-Z]{3}$'`),
+  check("client_invoices_dates_check", sql`${t.issueDate} <= ${t.dueDate}`),
+  check("client_invoices_amounts_check", sql`${t.subtotal} >= 0 AND ${t.taxAmount} >= 0 AND ${t.totalAmount} = ${t.subtotal} + ${t.taxAmount}`),
+  check("client_invoices_status_check", sql`${t.status} IN ('draft','issued','partially_paid','paid','overdue','cancelled')`),
+  check("client_invoices_visibility_check", sql`(${t.clientVisible} = false) OR (${t.status} IN ('issued','partially_paid','paid','overdue'))`),
+]);
+
+export const clientInvoiceLines = pgTable("client_invoice_lines", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  invoiceId: uuid("invoice_id").notNull(),
+  clientId: uuid("client_id").notNull(),
+  lineNo: integer("line_no").notNull(),
+  description: text("description").notNull(),
+  quantity: numeric("quantity", { precision: 14, scale: 4 }).notNull(),
+  unitPrice: numeric("unit_price", { precision: 20, scale: 4 }).notNull(),
+  taxRate: numeric("tax_rate", { precision: 8, scale: 4 }).notNull().default("0"),
+  lineSubtotal: numeric("line_subtotal", { precision: 20, scale: 4 }).notNull(),
+  taxAmount: numeric("tax_amount", { precision: 20, scale: 4 }).notNull(),
+  lineTotal: numeric("line_total", { precision: 20, scale: 4 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("client_invoice_lines_invoice_line_unique").on(t.invoiceId, t.lineNo),
+  foreignKey({
+    name: "client_invoice_lines_invoice_fk",
+    columns: [t.invoiceId, t.clientId],
+    foreignColumns: [clientInvoices.id, clientInvoices.clientId],
+  }).onDelete("cascade"),
+  index("client_invoice_lines_client_invoice_idx").on(t.clientId, t.invoiceId),
+  check("client_invoice_lines_line_no_check", sql`${t.lineNo} > 0`),
+  check("client_invoice_lines_values_check", sql`${t.quantity} > 0 AND ${t.unitPrice} >= 0 AND ${t.taxRate} >= 0 AND ${t.taxRate} <= 100 AND ${t.lineSubtotal} >= 0 AND ${t.taxAmount} >= 0 AND ${t.lineTotal} = ${t.lineSubtotal} + ${t.taxAmount}`),
+]);
+
+export const clientInvoicePayments = pgTable("client_invoice_payments", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  invoiceId: uuid("invoice_id").notNull(),
+  clientId: uuid("client_id").notNull(),
+  paymentDate: date("payment_date").notNull(),
+  amount: numeric("amount", { precision: 20, scale: 4 }).notNull(),
+  currencyCode: varchar("currency_code", { length: 3 }).notNull(),
+  method: text("method").notNull(),
+  reference: text("reference"),
+  status: text("status").notNull().default("confirmed"),
+  recordedBy: uuid("recorded_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  foreignKey({
+    name: "client_invoice_payments_invoice_fk",
+    columns: [t.invoiceId, t.clientId],
+    foreignColumns: [clientInvoices.id, clientInvoices.clientId],
+  }).onDelete("restrict"),
+  index("client_invoice_payments_invoice_idx").on(t.invoiceId, t.paymentDate),
+  check("client_invoice_payments_amount_check", sql`${t.amount} > 0`),
+  check("client_invoice_payments_currency_check", sql`${t.currencyCode} ~ '^[A-Z]{3}$'`),
+  check("client_invoice_payments_method_check", sql`${t.method} IN ('cash','bank_transfer','card','cheque','other')`),
+  check("client_invoice_payments_status_check", sql`${t.status} IN ('confirmed','reversed')`),
+]);
