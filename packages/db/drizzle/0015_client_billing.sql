@@ -87,7 +87,7 @@ CREATE POLICY client_invoice_lines_read_policy ON public.client_invoice_lines
       AND client_id = current_setting('app.client_id', true)::uuid
       AND EXISTS (
         SELECT 1 FROM public.client_invoices i
-        WHERE i.id = invoice_id AND i.client_id = client_invoice_lines.client_id
+        WHERE i.id = client_invoice_lines.invoice_id AND i.client_id = client_invoice_lines.client_id
           AND i.client_visible = true AND i.status IN ('issued','partially_paid','paid','overdue')
       )
     )
@@ -107,7 +107,7 @@ CREATE POLICY client_invoice_payments_read_policy ON public.client_invoice_payme
       AND client_id = current_setting('app.client_id', true)::uuid
       AND EXISTS (
         SELECT 1 FROM public.client_invoices i
-        WHERE i.id = invoice_id AND i.client_id = client_invoice_payments.client_id
+        WHERE i.id = client_invoice_payments.invoice_id AND i.client_id = client_invoice_payments.client_id
           AND i.client_visible = true AND i.status IN ('issued','partially_paid','paid','overdue')
       )
     )
