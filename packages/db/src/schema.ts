@@ -625,6 +625,9 @@ export const clientTaxReturns = pgTable("client_tax_returns", {
   periodEnd: date("period_end").notNull(),
   dueDate: date("due_date"),
   status: text("status").notNull().default("draft"),
+  clientVisible: boolean("client_visible").notNull().default(false),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+  publishedBy: uuid("published_by").references(() => users.id, { onDelete: "restrict" }),
   submissionChannel: text("submission_channel"),
   submissionReference: text("submission_reference"),
   submittedAt: timestamp("submitted_at", { withTimezone: true }),
@@ -645,6 +648,7 @@ export const clientTaxReturns = pgTable("client_tax_returns", {
   index("client_tax_returns_client_status_idx").on(t.clientId, t.status, t.periodStart),
   check("client_tax_returns_period_check", sql`${t.periodStart} <= ${t.periodEnd}`),
   check("client_tax_returns_status_check", sql`${t.status} IN ('draft','in_review','approved','submitted','rejected')`),
+  check("client_tax_returns_visibility_check", sql`NOT ${t.clientVisible} OR ${t.status} IN ('approved','submitted')`),
   check("client_tax_returns_submission_check", sql`(${t.status} <> 'submitted') OR (${t.submittedAt} IS NOT NULL AND ${t.submissionReference} IS NOT NULL AND ${t.submissionChannel} IS NOT NULL)`),
   check("client_tax_returns_channel_check", sql`${t.submissionChannel} IS NULL OR ${t.submissionChannel} IN ('manual','official_portal')`),
 ]);
