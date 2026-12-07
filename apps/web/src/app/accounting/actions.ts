@@ -24,6 +24,7 @@ const toUnits = (value: string) => {
   const [whole, fraction = ""] = value.split(".");
   return BigInt(whole) * 10000n + BigInt(fraction.padEnd(4, "0"));
 };
+const fromUnits = (value: bigint) => `${value / 10000n}.${String(value % 10000n).padStart(4, "0")}`;
 const textField = (form: FormData, key: string) => {
   const value = form.get(key);
   return typeof value === "string" ? value.trim() : "";
@@ -449,19 +450,99 @@ export async function closeFiscalYear(form: FormData) {
   if (!session) redirect("/login");
   requirePermission(session, "acc.periods.close");
   if (!db) throw new Error("قاعدة البيانات غير متاحة");
-  const parsedId = uuid.safeParse(textField(form, "yearId"));
-  if (!parsedId.success) redirect("/accounting/fiscal-years?error=validation");
+  const parsed = z.object({ yearId: uuid, closingAccountId: uuid }).safeParse({
+    yearId: textField(form, "yearId"), closingAccountId: textField(form, "closingAccountId"),
+  });
+  if (!parsed.success) redirect("/accounting/fiscal-years?error=closing-validation");
   await withTenantScope(db, { userType: "internal" }, async (tx) => {
-    const [year] = await tx.select().from(clientFiscalYears).where(eq(clientFiscalYears.id, parsedId.data)).limit(1).for("update");
+    const [year] = await tx.select().from(clientFiscalYears).where(eq(clientFiscalYears.id, parsed.data.yearId)).limit(1).for("update");
     if (!year || year.status !== "open") throw new Error("السنة المالية غير موجودة أو مغلقة بالفعل");
+    const [closingAccount] = await tx.select({
+      id: clientChartAccounts.id, accountType: clientChartAccounts.accountType,
+      isActive: clientChartAccounts.isActive, isPostable: clientChartAccounts.isPostable,
+    }).from(clientChartAccounts).where(and(
+      eq(clientChartAccounts.id, parsed.data.closingAccountId),
+      eq(clientChartAccounts.clientId, year.clientId),
+    )).limit(1).for("update");
+    if (!closingAccount || closingAccount.accountType !== "equity" || !closingAccount.isActive || !closingAccount.isPostable) {
+      throw new Error("يجب اختيار حساب حقوق ملكية نشط وقابل للترحيل تابع للعميل");
+    }
     const drafts = await tx.select({ id: clientJournalEntries.id }).from(clientJournalEntries)
       .where(and(eq(clientJournalEntries.fiscalYearId, year.id), eq(clientJournalEntries.status, "draft"))).limit(1);
     if (drafts.length) throw new Error("لا يمكن إقفال سنة مالية تحتوي على قيود مسودة");
-    await tx.update(clientFiscalYears).set({ status: "closed", isCurrent: false, closedBy: session.userId, closedAt: new Date(), updatedAt: new Date() })
-      .where(and(eq(clientFiscalYears.id, year.id), eq(clientFiscalYears.status, "open")));
-    await tx.insert(auditLogs).values({ actorType: "internal", actorId: session.userId, clientId: year.clientId, entityType: "client_fiscal_year", entityId: year.id, action: "close", before: { status: "open", isCurrent: year.isCurrent }, after: { status: "closed", isCurrent: false } });
+    const previousClosings = await tx.select({ id: clientJournalEntries.id }).from(clientJournalEntries)
+      .where(and(eq(clientJournalEntries.fiscalYearId, year.id), eq(clientJournalEntries.sourceType, "year_end_close"))).limit(1);
+    if (previousClosings.length) throw new Error("يوجد قيد إقفال سابق لهذه السنة؛ راجع القيود قبل المتابعة");
+
+    const movements = await tx.select({
+      accountId: clientJournalLines.accountId, accountType: clientChartAccounts.accountType,
+      currencyCode: clientJournalEntries.currencyCode, debit: clientJournalLines.debit, credit: clientJournalLines.credit,
+    }).from(clientJournalLines)
+      .innerJoin(clientJournalEntries, eq(clientJournalLines.entryId, clientJournalEntries.id))
+      .innerJoin(clientChartAccounts, eq(clientJournalLines.accountId, clientChartAccounts.id))
+      .where(and(
+        eq(clientJournalEntries.fiscalYearId, year.id), eq(clientJournalEntries.status, "posted"),
+        inArray(clientChartAccounts.accountType, ["revenue", "expense", "cost"]),
+      ));
+    const grouped = new Map<string, Map<string, { debit: bigint; credit: bigint }>>();
+    for (const movement of movements) {
+      const byAccount = grouped.get(movement.currencyCode) ?? new Map();
+      const current = byAccount.get(movement.accountId) ?? { debit: 0n, credit: 0n };
+      current.debit += toUnits(String(movement.debit));
+      current.credit += toUnits(String(movement.credit));
+      byAccount.set(movement.accountId, current);
+      grouped.set(movement.currencyCode, byAccount);
+    }
+    for (const [currencyCode, byAccount] of grouped) {
+      const closingLines: Array<{ accountId: string; debit: string; credit: string; description: string }> = [];
+      let netDebit = 0n;
+      for (const [accountId, balance] of byAccount) {
+        const net = balance.debit - balance.credit;
+        netDebit += net;
+        if (net > 0n) closingLines.push({ accountId, debit: "0", credit: fromUnits(net), description: "إقفال حساب نتيجة النشاط" });
+        else if (net < 0n) closingLines.push({ accountId, debit: fromUnits(-net), credit: "0", description: "إقفال حساب نتيجة النشاط" });
+      }
+      if (netDebit < 0n) closingLines.push({ accountId: closingAccount.id, debit: "0", credit: fromUnits(-netDebit), description: "ترحيل صافي ربح السنة إلى حقوق الملكية" });
+      else if (netDebit > 0n) closingLines.push({ accountId: closingAccount.id, debit: fromUnits(netDebit), credit: "0", description: "ترحيل صافي خسارة السنة إلى حقوق الملكية" });
+      if (closingLines.length < 2) continue;
+      const entryId = randomUUID();
+      const entryNo = `${year.code}-CLS-${String(year.nextEntryNumber).padStart(6, "0")}`;
+      await tx.update(clientFiscalYears).set({ nextEntryNumber: year.nextEntryNumber + 1, updatedAt: new Date() }).where(eq(clientFiscalYears.id, year.id));
+      year.nextEntryNumber += 1;
+      await tx.insert(clientJournalEntries).values({
+        id: entryId, clientId: year.clientId, fiscalYearId: year.id, entryNo,
+        entryDate: year.endDate, description: `قيد إقفال نتائج السنة المالية ${year.name}`,
+        currencyCode, status: "draft", sourceType: "year_end_close", sourceId: year.id,
+        createdBy: session.userId,
+      });
+      await tx.insert(clientJournalLines).values(closingLines.map((line, index) => ({
+        entryId, clientId: year.clientId, accountId: line.accountId, lineNo: index + 1,
+        description: line.description, debit: line.debit, credit: line.credit,
+      })));
+      await tx.update(clientJournalEntries).set({
+        status: "posted", postedBy: session.userId, postedAt: new Date(), updatedAt: new Date(),
+      }).where(and(eq(clientJournalEntries.id, entryId), eq(clientJournalEntries.status, "draft")));
+      await tx.insert(auditLogs).values({
+        actorType: "internal", actorId: session.userId, clientId: year.clientId,
+        entityType: "client_journal_entry", entityId: entryId, action: "year_end_close",
+        after: { entryNo, fiscalYearId: year.id, currencyCode, lineCount: closingLines.length, status: "posted" },
+      });
+    }
+    await tx.update(clientFiscalYears).set({
+      status: "closed", isCurrent: false, closedBy: session.userId, closedAt: new Date(), updatedAt: new Date(),
+    }).where(and(eq(clientFiscalYears.id, year.id), eq(clientFiscalYears.status, "open")));
+    await tx.insert(auditLogs).values({
+      actorType: "internal", actorId: session.userId, clientId: year.clientId,
+      entityType: "client_fiscal_year", entityId: year.id, action: "close",
+      before: { status: "open", isCurrent: year.isCurrent },
+      after: { status: "closed", isCurrent: false, closingAccountId: closingAccount.id },
+    });
   });
   revalidatePath("/accounting/fiscal-years");
+  revalidatePath("/accounting/journals");
+  revalidatePath("/accounting/reports/general-ledger");
+  revalidatePath("/accounting/reports/trial-balance");
+  revalidatePath("/accounting/reports/income-statement");
   redirect("/accounting/fiscal-years?closed=1");
 }
 
