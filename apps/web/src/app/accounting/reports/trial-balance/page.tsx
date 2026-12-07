@@ -13,13 +13,13 @@ const units = (value: string | number) => {
 };
 const money = (value: bigint) => `${value / 10000n}.${String(value % 10000n).padStart(4, "0")}`;
 
-export default async function TrialBalancePage({ searchParams }: { searchParams: Promise<{ clientId?: string; fiscalYearId?: string }> }) {
+export default async function TrialBalancePage({ searchParams }: { searchParams: Promise<{ clientId?: string; fiscalYearId?: string; currencyCode?: string }> }) {
   const session = await getInternalSession();
   if (!session) redirect("/login?login=expired");
   if (!session.permissions.has("acc.entries.view")) redirect("/dashboard");
   if (!db) throw new Error("قاعدة البيانات غير متاحة");
   const rawFilters = await searchParams;
-  const filters = { clientId: rawFilters.clientId && uuidPattern.test(rawFilters.clientId) ? rawFilters.clientId : undefined, fiscalYearId: rawFilters.fiscalYearId && uuidPattern.test(rawFilters.fiscalYearId) ? rawFilters.fiscalYearId : undefined };
+  const filters = { clientId: rawFilters.clientId && uuidPattern.test(rawFilters.clientId) ? rawFilters.clientId : undefined, fiscalYearId: rawFilters.fiscalYearId && uuidPattern.test(rawFilters.fiscalYearId) ? rawFilters.fiscalYearId : undefined, currencyCode: rawFilters.currencyCode && /^[A-Za-z]{3}$/.test(rawFilters.currencyCode) ? rawFilters.currencyCode.toUpperCase() : "EGP" };
   const options = await withTenantScope(db, { userType: "internal" }, async (tx) => {
     const clientRows = await tx.select({ id: clients.id, code: clients.code, name: clients.tradeName, legalName: clients.legalNameAr }).from(clients).where(eq(clients.status, "active")).orderBy(asc(clients.tradeName));
     const years = filters.clientId ? await tx.select({ id: clientFiscalYears.id, code: clientFiscalYears.code, name: clientFiscalYears.name }).from(clientFiscalYears).where(eq(clientFiscalYears.clientId, filters.clientId)).orderBy(asc(clientFiscalYears.startDate)) : [];
@@ -29,7 +29,7 @@ export default async function TrialBalancePage({ searchParams }: { searchParams:
     const posted = await tx.select({
       accountId: clientJournalLines.accountId, debit: clientJournalLines.debit, credit: clientJournalLines.credit,
     }).from(clientJournalLines).innerJoin(clientJournalEntries, eq(clientJournalLines.entryId, clientJournalEntries.id))
-      .where(and(eq(clientJournalLines.clientId, filters.clientId!), eq(clientJournalEntries.fiscalYearId, filters.fiscalYearId!), eq(clientJournalEntries.status, "posted")));
+      .where(and(eq(clientJournalLines.clientId, filters.clientId!), eq(clientJournalEntries.fiscalYearId, filters.fiscalYearId!), eq(clientJournalEntries.status, "posted"), eq(clientJournalEntries.currencyCode, filters.currencyCode)));
     const accounts = await tx.select({ id: clientChartAccounts.id, code: clientChartAccounts.accountCode, name: clientChartAccounts.nameAr, type: clientChartAccounts.accountType, active: clientChartAccounts.isActive, postable: clientChartAccounts.isPostable }).from(clientChartAccounts)
       .where(eq(clientChartAccounts.clientId, filters.clientId!)).orderBy(asc(clientChartAccounts.accountCode));
     const totals = new Map<string, { debit: bigint; credit: bigint }>();
@@ -50,13 +50,13 @@ export default async function TrialBalancePage({ searchParams }: { searchParams:
   return <main dir="rtl" className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-7xl">
     <Link href="/accounting" className="text-sm text-[var(--blue)]">← النظام المحاسبي</Link>
     <header className="mt-4"><h1 className="text-3xl font-bold text-[var(--navy)]">ميزان المراجعة</h1><p className="mt-2 text-sm text-slate-500">أرصدة الحسابات الناتجة عن القيود المرحلة فقط، دون احتساب المسودات.</p></header>
-    <form method="get" className="mt-6 grid gap-3 rounded-2xl border bg-white p-4 md:grid-cols-3">
+    <form method="get" className="mt-6 grid gap-3 rounded-2xl border bg-white p-4 md:grid-cols-4">
       <label className="text-sm font-semibold">العميل<select name="clientId" defaultValue={filters.clientId ?? ""} required className="mt-2 w-full rounded-xl border p-3" ><option value="">اختر العميل</option>{options.clientRows.map((client)=><option key={client.id} value={client.id}>{client.code} — {client.name||client.legalName}</option>)}</select></label>
       <label className="text-sm font-semibold">السنة المالية<select name="fiscalYearId" defaultValue={filters.fiscalYearId ?? ""} required className="mt-2 w-full rounded-xl border p-3"><option value="">اختر السنة</option>{options.years.map((year)=><option key={year.id} value={year.id}>{year.code} — {year.name}</option>)}</select></label>
-      <div className="flex items-end"><button className="w-full rounded-xl bg-[var(--navy)] p-3 font-bold text-white">عرض الميزان</button></div>
+      <label className="text-sm font-semibold">العملة<input name="currencyCode" required minLength={3} maxLength={3} pattern="[A-Za-z]{3}" defaultValue={filters.currencyCode} className="mt-2 w-full rounded-xl border p-3"/></label><div className="flex items-end"><button className="w-full rounded-xl bg-[var(--navy)] p-3 font-bold text-white">عرض الميزان</button></div>
     </form>
     {filters.clientId && filters.fiscalYearId ? <section className="mt-6 overflow-hidden rounded-2xl border bg-white">
-      <div className="border-b p-4 text-sm text-slate-600">{rows.length} حساب · القيود المرحلة فقط</div>
+      <div className="border-b p-4 text-sm text-slate-600">{rows.length} حساب · العملة {filters.currencyCode} · القيود المرحلة فقط</div>
       {rows.length===0?<p className="p-10 text-center text-sm text-slate-500">لا توجد حسابات أو حركات مرحلة لهذه السنة.</p>:<div className="overflow-x-auto"><table className="w-full min-w-[850px] text-right text-sm"><thead className="bg-slate-50"><tr><th className="p-3">كود الحساب</th><th className="p-3">الحساب</th><th className="p-3">التصنيف</th><th className="p-3">إجمالي مدين</th><th className="p-3">إجمالي دائن</th><th className="p-3">رصيد مدين</th><th className="p-3">رصيد دائن</th></tr></thead><tbody>{rows.map(row=><tr key={row.id} className="border-t"><td className="p-3 font-mono">{row.code}</td><td className="p-3">{row.name}</td><td className="p-3">{row.type}</td><td className="p-3 tabular-nums">{money(row.debit)}</td><td className="p-3 tabular-nums">{money(row.credit)}</td><td className="p-3 tabular-nums">{money(row.debitBalance)}</td><td className="p-3 tabular-nums">{money(row.creditBalance)}</td></tr>)}</tbody><tfoot className="border-t-2 bg-slate-50 font-bold"><tr><td className="p-3" colSpan={3}>الإجمالي</td><td className="p-3">{money(sumDebit)}</td><td className="p-3">{money(sumCredit)}</td><td className="p-3">{money(balanceDebit)}</td><td className="p-3">{money(balanceCredit)}</td></tr></tfoot></table></div>}
       {sumDebit!==sumCredit?<p className="border-t bg-amber-50 p-4 text-sm text-amber-900">تنبيه: إجمالي حركة المدين لا يساوي إجمالي حركة الدائن؛ راجع سلامة القيود المرحلة.</p>:null}
       {balanceDebit!==balanceCredit?<p className="border-t bg-amber-50 p-4 text-sm text-amber-900">تنبيه: أرصدة الميزان غير متساوية. لا تعتمد التقرير قبل مراجعة البيانات.</p>:null}
