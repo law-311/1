@@ -95,6 +95,9 @@ export async function createTask(formData: FormData) {
     if (serviceLink.serviceDepartmentId && serviceLink.serviceDepartmentId !== data.departmentId) {
       throw new Error("القسم المحدد لا يطابق قسم الخدمة المتعاقد عليها");
     }
+    if (!session.permissions.has("tasks.view_all") && serviceLink.serviceDepartmentId !== data.departmentId) {
+      throw new Error("لا يمكن إنشاء مهمة على خدمة غير مخصصة لقسمك");
+    }
     if (data.assigneeId && data.reviewerId) {
       const employees = await tx.select({ id: users.id, departmentId: users.departmentId })
         .from(users).where(and(inArray(users.id, [data.assigneeId, data.reviewerId]), eq(users.status, "active")));
