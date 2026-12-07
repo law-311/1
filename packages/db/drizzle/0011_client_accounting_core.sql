@@ -125,15 +125,14 @@ AS $$
 DECLARE
   parent_postable boolean;
   parent_type text;
-  parent_balance text;
 BEGIN
   IF TG_OP = 'UPDATE' AND NEW.client_id <> OLD.client_id THEN
     RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'A chart account cannot be moved to another client.';
   END IF;
 
   IF NEW.parent_id IS NOT NULL THEN
-    SELECT is_postable, account_type, normal_balance
-      INTO parent_postable, parent_type, parent_balance
+    SELECT is_postable, account_type
+      INTO parent_postable, parent_type
     FROM public.client_chart_accounts
     WHERE id = NEW.parent_id AND client_id = NEW.client_id;
 
@@ -143,8 +142,8 @@ BEGIN
     IF parent_postable THEN
       RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'A postable account cannot have child accounts.';
     END IF;
-    IF parent_type <> NEW.account_type OR parent_balance <> NEW.normal_balance THEN
-      RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Child account type and normal balance must match its parent.';
+    IF parent_type <> NEW.account_type THEN
+      RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Child account type must match its parent account type.';
     END IF;
   END IF;
 
