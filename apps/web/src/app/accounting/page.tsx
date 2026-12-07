@@ -11,6 +11,7 @@ export default async function AccountingHomePage() {
   if (!db) throw new Error("قاعدة البيانات غير متاحة");
   const links = [
     { href: "/accounting/fiscal-years", title: "السنوات المالية", description: "إدارة الفترات المالية لكل عميل", permission: "acc.entries.view" },
+    { href: "/accounting/opening-balances", title: "الأرصدة الافتتاحية", description: "إدخال أرصدة بداية السنة لكل حساب وعملة", permission: "acc.opening_balances.manage" },
     { href: "/accounting/accounts", title: "دليل الحسابات", description: "عرض شجرة الحسابات وتصنيفاتها", permission: "acc.entries.view" },
     { href: "/accounting/journals", title: "القيود اليومية", description: "متابعة القيود والمسودات والقيود المرحلة", permission: "acc.entries.view" },
     { href: "/accounting/reports/general-ledger", title: "الأستاذ العام", description: "تفاصيل حركة الحساب والرصيد الجاري", permission: "acc.entries.view" },
