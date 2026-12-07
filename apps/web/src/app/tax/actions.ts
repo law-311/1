@@ -199,6 +199,11 @@ export async function transitionTaxReturn(form: FormData) {
   await withTenantScope(db, { userType: "internal" }, async (tx) => {
     const [row] = await tx.select().from(clientTaxReturns).where(eq(clientTaxReturns.id, parsed.data.returnId)).limit(1).for("update");
     if (!row) throw new Error("الإقرار غير موجود");
+    if (parsed.data.action === "review") {
+      const [line] = await tx.select({ id: clientTaxReturnLines.id }).from(clientTaxReturnLines)
+        .where(eq(clientTaxReturnLines.returnId, row.id)).limit(1);
+      if (!line) throw new Error("لا يمكن إرسال إقرار فارغ للمراجعة؛ أضف بنود الإقرار أولًا");
+    }
     if (parsed.data.action === "review" && row.status === "draft") {
       await tx.update(clientTaxReturns).set({ status: "in_review", reviewedBy: session.userId, updatedAt: new Date() }).where(eq(clientTaxReturns.id, row.id));
     } else if (parsed.data.action === "approve" && row.status === "in_review") {
@@ -321,7 +326,7 @@ export async function createTaxNotice(form: FormData) {
     issueDate: field(form, "issueDate"), dueDate: field(form, "dueDate") || undefined,
     responseNotes: field(form, "responseNotes") || undefined,
   });
-  if (!parsed.success) redirect("/tax/notices?error=validation");
+  if (!parsed.success || (parsed.data.dueDate && parsed.data.dueDate < parsed.data.issueDate)) redirect("/tax/notices?error=validation");
   const data = parsed.data, id = randomUUID();
   await withTenantScope(db, { userType: "internal" }, async (tx) => {
     const [client] = await tx.select({ id: clients.id }).from(clients)
