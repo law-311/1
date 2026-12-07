@@ -13,6 +13,7 @@ import {
 } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { getInternalSession } from "@/lib/auth";
+import { canManageTaskDepartment } from "@/lib/task-access";
 
 const emptyToUndefined = (value: FormDataEntryValue | null) =>
   typeof value === "string" && value.trim() === "" ? undefined : value;
@@ -61,6 +62,9 @@ export async function createTask(formData: FormData) {
   });
   if (!parsed.success) redirect("/tasks?error=validation");
   const data = parsed.data;
+  if (!canManageTaskDepartment(session.permissions, session.departmentId, data.departmentId)) {
+    redirect("/tasks?error=scope");
+  }
   if (Boolean(data.assigneeId) !== Boolean(data.reviewerId)) redirect("/tasks?error=assignment");
   if (data.assigneeId) requirePermission(session, "tasks.assign");
   if (data.assigneeId && data.assigneeId === data.reviewerId) redirect("/tasks?error=self-review");
@@ -144,16 +148,21 @@ export async function assignTask(formData: FormData) {
   await withTenantScope(db, { userType: "internal" }, async (tx) => {
     const [task] = await tx.select().from(tasks).where(eq(tasks.id, parsed.data.taskId)).limit(1);
     if (!task || !["new", "postponed", "needs_revision"].includes(task.status)) throw new Error("لا يمكن إسناد المهمة في حالتها الحالية");
-    if (!session.permissions.has("tasks.view_all") && task.departmentId !== session.departmentId) throw new Error("لا يمكنك إسناد مهام خارج نطاق قسمك");
+    if (!canManageTaskDepartment(session.permissions, session.departmentId, task.departmentId)) throw new Error("لا يمكنك إسناد مهام خارج نطاق قسمك");
     const employees = await tx.select({ id: users.id, departmentId: users.departmentId })
       .from(users).where(and(inArray(users.id, [parsed.data.assigneeId, parsed.data.reviewerId]), eq(users.status, "active")));
     if (employees.length !== 2 || employees.some((employee) => employee.departmentId !== task.departmentId)) {
       throw new Error("المنفذ والمراجع يجب أن يكونا موظفين نشطين من القسم نفسه");
     }
-    await tx.update(tasks).set({
+    const [updatedTask] = await tx.update(tasks).set({
       assigneeId: parsed.data.assigneeId, reviewerId: parsed.data.reviewerId,
       status: "assigned", updatedAt: new Date(),
-    }).where(eq(tasks.id, task.id));
+    }).where(and(
+      eq(tasks.id, task.id),
+      eq(tasks.status, task.status),
+      eq(tasks.updatedAt, task.updatedAt),
+    )).returning({ id: tasks.id });
+    if (!updatedTask) throw new Error("تغيرت المهمة بالتزامن؛ أعد تحميل الصفحة وحاول مرة أخرى");
     await tx.insert(taskStatusHistory).values({
       taskId: task.id, clientId: task.clientId, fromStatus: task.status, toStatus: "assigned",
       note: "إسناد المهمة وتحديد المراجع", changedBy: session.userId,
@@ -199,9 +208,8 @@ export async function transitionTask(formData: FormData) {
       const [task] = await tx.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
       if (!task) throw new Error("المهمة غير موجودة");
       if (!transitions[task.status]?.includes(status)) throw new Error("انتقال الحالة المطلوب غير مسموح");
-      const inDepartment = session.permissions.has("tasks.view_department") && session.departmentId === task.departmentId;
-      const canSeeAll = session.permissions.has("tasks.view_all") || inDepartment;
-      if (!canSeeAll && task.assigneeId !== session.userId && task.reviewerId !== session.userId && task.createdBy !== session.userId) {
+      const canManageDepartment = canManageTaskDepartment(session.permissions, session.departmentId, task.departmentId);
+      if (!canManageDepartment && task.assigneeId !== session.userId && task.reviewerId !== session.userId && task.createdBy !== session.userId) {
         throw new Error("لا يمكنك تعديل مهمة غير مسندة إليك");
       }
       if (status === "approved") {
@@ -217,7 +225,7 @@ export async function transitionTask(formData: FormData) {
       const [updatedTask] = await tx.update(tasks).set({
         status, completedAt: status === "delivered" ? new Date() : task.completedAt,
         updatedAt: new Date(),
-      }).where(and(eq(tasks.id, taskId), eq(tasks.status, task.status))).returning({ id: tasks.id });
+      }).where(and(eq(tasks.id, taskId), eq(tasks.status, task.status), eq(tasks.updatedAt, task.updatedAt))).returning({ id: tasks.id });
       if (!updatedTask) throw new Error("تغيرت حالة المهمة بالتزامن؛ أعد تحميل الصفحة وحاول مرة أخرى");
       await tx.insert(taskStatusHistory).values({
         taskId, clientId: task.clientId, fromStatus: task.status, toStatus: status,
@@ -258,9 +266,8 @@ export async function setTaskPortalVisibility(formData: FormData) {
     await withTenantScope(db, { userType: "internal" }, async (tx) => {
       const [task] = await tx.select().from(tasks).where(eq(tasks.id, parsed.data.taskId)).limit(1);
       if (!task) throw new Error("المهمة غير موجودة");
-      const inDepartment = session.permissions.has("tasks.view_department") && session.departmentId === task.departmentId;
-      const canSeeAll = session.permissions.has("tasks.view_all") || inDepartment;
-      if (!canSeeAll && task.assigneeId !== session.userId && task.reviewerId !== session.userId && task.createdBy !== session.userId) {
+      const canManageDepartment = canManageTaskDepartment(session.permissions, session.departmentId, task.departmentId);
+      if (!canManageDepartment && task.assigneeId !== session.userId && task.reviewerId !== session.userId && task.createdBy !== session.userId) {
         throw new Error("لا يمكنك تعديل ظهور مهمة خارج نطاقك");
       }
       if (parsed.data.visible === "true" && !["approved", "delivered"].includes(task.status)) {
@@ -270,8 +277,17 @@ export async function setTaskPortalVisibility(formData: FormData) {
         throw new Error("أدخل الحالة المبسطة التي ستظهر للعميل");
       }
       const visibilityCondition = parsed.data.visible === "true"
-        ? and(eq(tasks.id, task.id), inArray(tasks.status, ["approved", "delivered"]))
-        : eq(tasks.id, task.id);
+        ? and(
+            eq(tasks.id, task.id),
+            eq(tasks.clientVisible, task.clientVisible),
+            eq(tasks.updatedAt, task.updatedAt),
+            inArray(tasks.status, ["approved", "delivered"]),
+          )
+        : and(
+            eq(tasks.id, task.id),
+            eq(tasks.clientVisible, task.clientVisible),
+            eq(tasks.updatedAt, task.updatedAt),
+          );
       const [updatedTask] = await tx.update(tasks).set({
         clientVisible: parsed.data.visible === "true",
         clientStatusLabel: parsed.data.visible === "true" ? parsed.data.clientStatusLabel! : null,
@@ -310,8 +326,8 @@ export async function attachTaskDocument(formData: FormData) {
     const [document] = await tx.select().from(documents)
       .where(and(eq(documents.id, parsed.data.documentId), eq(documents.clientId, task?.clientId ?? ""), isNull(documents.deletedAt))).limit(1);
     if (!task || !document) throw new Error("المستند غير موجود أو لا يخص العميل المرتبط بالمهمة");
-    const inDepartment = session.permissions.has("tasks.view_department") && session.departmentId === task.departmentId;
-    if (!session.permissions.has("tasks.view_all") && !inDepartment
+    const canManageDepartment = canManageTaskDepartment(session.permissions, session.departmentId, task.departmentId);
+    if (!canManageDepartment
       && task.assigneeId !== session.userId && task.reviewerId !== session.userId && task.createdBy !== session.userId) {
       throw new Error("لا يمكنك تعديل هذه المهمة");
     }
