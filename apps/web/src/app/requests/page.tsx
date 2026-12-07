@@ -11,7 +11,7 @@ import { updateClientRequest } from "./actions";
 const statusLabels:Record<string,string>={new:"جديد",in_progress:"قيد المعالجة",waiting_client:"بانتظار العميل",resolved:"تمت المعالجة",closed:"مغلق"};
 const departmentLabels:Record<string,string>={legal:"قانوني",accounting:"محاسبي",tax:"ضريبي",general:"عام"};
 export default async function RequestsPage({searchParams}:{searchParams:Promise<{updated?:string;error?:string}>}) {
- const session=await getInternalSession();if(!session)redirect("/login");
+ const session=await getInternalSession();if(!session)redirect("/login?login=expired");
  requirePermission(session,"portal.requests.view");
  if(!db)throw new Error("قاعدة البيانات غير متاحة");
  const query=await searchParams;
