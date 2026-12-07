@@ -18,7 +18,8 @@ export default async function GeneralLedgerPage({ searchParams }: { searchParams
   const filters = await searchParams;
   const clientId = filters.clientId && uuidPattern.test(filters.clientId) ? filters.clientId : "";
   const fiscalYearId = filters.fiscalYearId && uuidPattern.test(filters.fiscalYearId) ? filters.fiscalYearId : "";
-  const accountId = filters.accountId && uuidPattern.test(filters.accountId) ? filters.accountId : "";\n  const currencyCode = filters.currencyCode && /^[A-Za-z]{3}$/.test(filters.currencyCode) ? filters.currencyCode.toUpperCase() : "EGP";
+  const accountId = filters.accountId && uuidPattern.test(filters.accountId) ? filters.accountId : "";
+  const currencyCode = filters.currencyCode && /^[A-Za-z]{3}$/.test(filters.currencyCode) ? filters.currencyCode.toUpperCase() : "EGP";
   const options = await withTenantScope(db, { userType: "internal" }, async (tx) => {
     const clientRows = await tx.select({ id: clients.id, code: clients.code, name: clients.tradeName, legalName: clients.legalNameAr }).from(clients).where(eq(clients.status, "active")).orderBy(asc(clients.tradeName));
     const years = clientId ? await tx.select({ id: clientFiscalYears.id, code: clientFiscalYears.code, name: clientFiscalYears.name }).from(clientFiscalYears).where(eq(clientFiscalYears.clientId, clientId)).orderBy(asc(clientFiscalYears.startDate)) : [];
@@ -45,7 +46,8 @@ export default async function GeneralLedgerPage({ searchParams }: { searchParams
     <form method="get" className="mt-6 grid gap-3 rounded-2xl border bg-white p-4 md:grid-cols-5">
       <label className="text-sm font-semibold">العميل<select name="clientId" defaultValue={clientId} required className="mt-2 w-full rounded-xl border p-3"><option value="">اختر العميل</option>{options.clientRows.map((client)=><option key={client.id} value={client.id}>{client.code} — {client.name||client.legalName}</option>)}</select></label>
       <label className="text-sm font-semibold">السنة المالية<select name="fiscalYearId" defaultValue={fiscalYearId} required className="mt-2 w-full rounded-xl border p-3"><option value="">اختر السنة</option>{options.years.map((year)=><option key={year.id} value={year.id}>{year.code} — {year.name}</option>)}</select></label>
-      <label className="text-sm font-semibold">العملة<input name="currencyCode" required minLength={3} maxLength={3} pattern="[A-Za-z]{3}" defaultValue={currencyCode} className="mt-2 w-full rounded-xl border p-3" /></label>\n      <label className="text-sm font-semibold">الحساب<select name="accountId" defaultValue={accountId} required className="mt-2 w-full rounded-xl border p-3"><option value="">اختر الحساب</option>{options.accounts.map((account)=><option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}</select></label>
+      <label className="text-sm font-semibold">العملة<input name="currencyCode" required minLength={3} maxLength={3} pattern="[A-Za-z]{3}" defaultValue={currencyCode} className="mt-2 w-full rounded-xl border p-3" /></label>
+      <label className="text-sm font-semibold">الحساب<select name="accountId" defaultValue={accountId} required className="mt-2 w-full rounded-xl border p-3"><option value="">اختر الحساب</option>{options.accounts.map((account)=><option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}</select></label>
       <div className="flex items-end"><button className="w-full rounded-xl bg-[var(--navy)] p-3 font-bold text-white">عرض الأستاذ</button></div>
     </form>
     {clientId && fiscalYearId && accountId ? <section className="mt-6 overflow-hidden rounded-2xl border bg-white">
