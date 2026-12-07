@@ -434,13 +434,8 @@ FROM PUBLIC, anon, authenticated;
 
 INSERT INTO public.permissions (code, module, action, name_ar, description)
 VALUES
-  ('accounting.view', 'accounting', 'view', 'عرض الملف المحاسبي', 'عرض السنوات المالية ودليل الحسابات والقيود'),
-  ('accounting.fiscal_years.manage', 'accounting', 'fiscal_years.manage', 'إدارة السنوات المالية', 'إنشاء السنوات المالية وإغلاقها'),
-  ('accounting.accounts.manage', 'accounting', 'accounts.manage', 'إدارة دليل الحسابات', 'إنشاء وتعديل الحسابات وتصنيفها'),
-  ('accounting.journals.create', 'accounting', 'journals.create', 'إنشاء القيود اليومية', 'إنشاء وتعديل القيود قبل الترحيل'),
-  ('accounting.journals.post', 'accounting', 'journals.post', 'ترحيل القيود اليومية', 'اعتماد وترحيل القيود المتوازنة'),
-  ('accounting.journals.reverse', 'accounting', 'journals.reverse', 'عكس القيود المرحلة', 'إنشاء قيد عكسي موثق لقيد مرحل'),
-  ('accounting.reports.view', 'accounting', 'reports.view', 'عرض التقارير المحاسبية', 'عرض الأستاذ وميزان المراجعة والقوائم')
+  ('acc.fiscal_years.manage', 'acc', 'fiscal_years.manage', 'إدارة السنوات المالية', 'إنشاء السنوات المالية وإغلاقها'),
+  ('acc.entries.reverse', 'acc', 'entries.reverse', 'عكس القيود المرحلة', 'إنشاء قيد عكسي موثق لقيد مرحل')
 ON CONFLICT (code) DO NOTHING;
 
 COMMENT ON TABLE public.client_fiscal_years IS 'Financial years configured independently for each client company.';

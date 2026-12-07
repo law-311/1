@@ -126,7 +126,10 @@ export async function createJournalDraft(form: FormData) {
   if (!session) redirect("/login");
   requirePermission(session, "acc.entries.create");
   if (!db) throw new Error("قاعدة البيانات غير متاحة");
-  const rawLines = form.getAll("line");
+  const accountIds = form.getAll("accountId");
+  const debits = form.getAll("debit");
+  const credits = form.getAll("credit");
+  const descriptions = form.getAll("lineDescription");
   const parsed = z.object({
     clientId: uuid, fiscalYearId: uuid, entryDate: isoDate,
     description: z.string().trim().min(2).max(2000),
@@ -140,10 +143,12 @@ export async function createJournalDraft(form: FormData) {
     clientId: textField(form, "clientId"), fiscalYearId: textField(form, "fiscalYearId"),
     entryDate: textField(form, "entryDate"), description: textField(form, "description"),
     currencyCode: textField(form, "currencyCode") || "EGP",
-    lines: rawLines.map((line) => {
-      if (typeof line !== "string") return {};
-      try { return JSON.parse(line); } catch { return {}; }
-    }),
+    lines: accountIds.map((accountId, index) => ({
+      accountId: typeof accountId === "string" ? accountId : "",
+      debit: typeof debits[index] === "string" ? debits[index] : "0",
+      credit: typeof credits[index] === "string" ? credits[index] : "0",
+      description: typeof descriptions[index] === "string" ? descriptions[index] : "",
+    })).filter((line) => line.accountId || line.debit !== "0" || line.credit !== "0"),
   });
   if (!parsed.success) redirect("/accounting/journals/new?error=validation");
   const data = parsed.data;
