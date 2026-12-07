@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 export default function GlobalError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
     <main dir="rtl" className="grid min-h-screen place-items-center bg-[var(--canvas)] px-4 py-12 text-center">
@@ -9,7 +11,7 @@ export default function GlobalError({ reset }: { error: Error & { digest?: strin
         <p className="mt-3 text-sm leading-7 text-slate-600">تعذر إكمال عرض الصفحة. يمكنك إعادة المحاولة أو العودة إلى الصفحة الرئيسية.</p>
         <div className="mt-7 flex flex-wrap justify-center gap-3">
           <button type="button" onClick={() => reset()} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--navy)] px-6 py-3 text-sm font-bold text-white hover:bg-[var(--navy-soft)]">إعادة المحاولة</button>
-          <a href="/" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-[var(--navy)] hover:border-[var(--blue)]">العودة للرئيسية</a>
+          <Link href="/" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-[var(--navy)] hover:border-[var(--blue)]">العودة للرئيسية</Link>
         </div>
       </section>
     </main>
