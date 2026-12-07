@@ -239,12 +239,30 @@ CREATE FUNCTION public.guard_client_journal_line_mutation()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public
-AS $$
+AS $
 DECLARE
   target_entry_id uuid;
   entry_status text;
 BEGIN
   IF TG_OP = 'DELETE' THEN
+    target_entry_id := OLD.entry_id;
+    SELECT status INTO entry_status
+    FROM public.client_journal_entries
+    WHERE id = target_entry_id
+    FOR UPDATE;
+
+    -- A missing parent is only possible during its ON DELETE CASCADE.
+    IF NOT FOUND THEN RETURN OLD; END IF;
+    IF entry_status <> 'draft' THEN
+      RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Journal lines are immutable after posting; create a reversal entry.';
+    END IF;
+    RETURN OLD;
+  END IF;
+
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.entry_id <> OLD.entry_id OR NEW.client_id <> OLD.client_id THEN
+      RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'A journal line cannot be moved between entries or clients.';
+    END IF;
     target_entry_id := OLD.entry_id;
   ELSE
     target_entry_id := NEW.entry_id;
@@ -256,13 +274,12 @@ BEGIN
   FOR UPDATE;
 
   IF entry_status IS DISTINCT FROM 'draft' THEN
-    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Journal lines are immutable after posting; create a reversal entry.';
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Journal lines can only be changed while their entry is a draft.';
   END IF;
 
-  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
 END;
-$$;
+$;
 CREATE TRIGGER client_journal_lines_draft_only
 BEFORE INSERT OR UPDATE OR DELETE ON public.client_journal_lines
 FOR EACH ROW EXECUTE FUNCTION public.guard_client_journal_line_mutation();
