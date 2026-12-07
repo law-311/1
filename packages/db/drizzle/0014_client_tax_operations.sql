@@ -46,6 +46,9 @@ CREATE TABLE public.client_tax_returns (
   period_end date NOT NULL,
   due_date date,
   status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','in_review','approved','submitted','rejected')),
+  client_visible boolean NOT NULL DEFAULT false,
+  published_at timestamptz,
+  published_by uuid REFERENCES public.users(id) ON DELETE RESTRICT,
   submission_channel text CHECK (submission_channel IS NULL OR submission_channel IN ('manual','official_portal')),
   submission_reference text,
   submitted_at timestamptz,
@@ -60,6 +63,7 @@ CREATE TABLE public.client_tax_returns (
   CONSTRAINT client_tax_returns_id_client_unique UNIQUE (id, client_id),
   CONSTRAINT client_tax_returns_obligation_fk FOREIGN KEY (obligation_id, client_id)
     REFERENCES public.client_tax_obligations(id, client_id) ON DELETE RESTRICT,
+  CONSTRAINT client_tax_returns_visibility_check CHECK (NOT client_visible OR status IN ('approved','submitted')),
   CONSTRAINT client_tax_returns_submission_check CHECK (
     status <> 'submitted' OR (submitted_at IS NOT NULL AND submission_reference IS NOT NULL AND submission_channel IS NOT NULL)
   )
@@ -140,6 +144,32 @@ JOIN public.permissions p ON p.code IN (
 )
 WHERE r.code IN ('tax_officer','super_admin')
 ON CONFLICT DO NOTHING;
+
+CREATE POLICY client_tax_returns_published_read ON public.client_tax_returns
+  FOR SELECT USING (
+    current_setting('app.user_type', true) = 'internal'
+    OR (
+      current_setting('app.user_type', true) = 'client'
+      AND client_id = current_setting('app.client_id', true)::uuid
+      AND client_visible = true
+      AND status IN ('approved','submitted')
+    )
+  );
+CREATE POLICY client_tax_return_lines_published_read ON public.client_tax_return_lines
+  FOR SELECT USING (
+    current_setting('app.user_type', true) = 'internal'
+    OR (
+      current_setting('app.user_type', true) = 'client'
+      AND client_id = current_setting('app.client_id', true)::uuid
+      AND EXISTS (
+        SELECT 1 FROM public.client_tax_returns r
+        WHERE r.id = client_tax_return_lines.return_id
+          AND r.client_id = client_tax_return_lines.client_id
+          AND r.client_visible = true
+          AND r.status IN ('approved','submitted')
+      )
+    )
+  );
 
 COMMENT ON TABLE public.client_tax_obligations IS 'Tax filing and payment deadlines tracked per client and tax period.';
 COMMENT ON TABLE public.client_tax_returns IS 'Internal tax return workflow; submitted status records external filing evidence and does not itself file with an authority.';
