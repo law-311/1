@@ -5,7 +5,7 @@ import { getInternalSession } from "@/lib/auth";
 import { db } from "@platform/db/client";
 import { clients, clientFiscalYears, clientChartAccounts, clientOpeningBalances } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
-import { createOpeningBalances } from "../actions";
+import { createOpeningBalances, carryForwardOpeningBalances } from "../actions";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const money = (value: string | number) => { const [whole, fraction = ""] = String(value).split("."); return `${whole}.${fraction.padEnd(4, "0").slice(0, 4)}`; };
@@ -22,7 +22,7 @@ export default async function OpeningBalancesPage({ searchParams }: { searchPara
   const data = await withTenantScope(db, { userType: "internal" }, async (tx) => {
     const clientRows = await tx.select({ id: clients.id, code: clients.code, name: clients.tradeName, legalName: clients.legalNameAr })
       .from(clients).where(eq(clients.status, "active")).orderBy(asc(clients.tradeName)).limit(500);
-    const years = clientId ? await tx.select({ id: clientFiscalYears.id, code: clientFiscalYears.code, name: clientFiscalYears.name, status: clientFiscalYears.status })
+    const years = clientId ? await tx.select({ id: clientFiscalYears.id, code: clientFiscalYears.code, name: clientFiscalYears.name, status: clientFiscalYears.status, startDate: clientFiscalYears.startDate, endDate: clientFiscalYears.endDate })
       .from(clientFiscalYears).where(eq(clientFiscalYears.clientId, clientId)).orderBy(asc(clientFiscalYears.startDate)) : [];
     const accounts = clientId ? await tx.select({ id: clientChartAccounts.id, code: clientChartAccounts.accountCode, name: clientChartAccounts.nameAr })
       .from(clientChartAccounts).where(and(eq(clientChartAccounts.clientId, clientId), eq(clientChartAccounts.isActive, true), eq(clientChartAccounts.isPostable, true), inArray(clientChartAccounts.accountType, ["asset", "liability", "equity"])))
@@ -38,6 +38,7 @@ export default async function OpeningBalancesPage({ searchParams }: { searchPara
   const canManage = session.permissions.has("acc.opening_balances.manage");
   const existingIds = new Set(data.balances.map((row) => row.accountId));
   const errorMessages: Record<string,string> = {
+    "carry-validation": "اختر سنتين مختلفتين للعميل نفسه.",
     validation: "راجع بيانات العميل والسنة والعملة.",
     amount: "أحد المبالغ غير صالح؛ استخدم أرقامًا حتى أربع منازل عشرية.",
     "one-side": "يجب إدخال المدين أو الدائن فقط لكل حساب.",
@@ -49,6 +50,7 @@ export default async function OpeningBalancesPage({ searchParams }: { searchPara
     <Link href="/accounting" className="text-sm text-[var(--blue)]">← النظام المحاسبي</Link>
     <header className="mt-4"><h1 className="text-3xl font-bold text-[var(--navy)]">الأرصدة الافتتاحية</h1><p className="mt-2 text-sm text-slate-500">أرصدة بداية السنة لحسابات الأصول والالتزامات وحقوق الملكية. يجب أن يتساوى إجمالي المدين والدائن لكل عملة.</p></header>
     {raw.created ? <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم حفظ الأرصدة الافتتاحية.</p> : null}
+    {raw.carried ? <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم ترحيل الأرصدة الختامية إلى السنة التالية.</p> : null}
     {raw.error && errorMessages[raw.error] ? <p className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{errorMessages[raw.error]}</p> : null}
     <form method="get" className="mt-6 grid gap-3 rounded-2xl border bg-white p-4 md:grid-cols-4">
       <label className="text-sm font-semibold">العميل<select name="clientId" defaultValue={clientId} required className="mt-2 w-full rounded-xl border p-3"><option value="">اختر العميل</option>{data.clientRows.map((client)=><option key={client.id} value={client.id}>{client.code} — {client.name || client.legalName}</option>)}</select></label>
@@ -56,6 +58,12 @@ export default async function OpeningBalancesPage({ searchParams }: { searchPara
       <label className="text-sm font-semibold">العملة<input name="currencyCode" defaultValue={currencyCode} pattern="[A-Za-z]{3}" maxLength={3} minLength={3} required className="mt-2 w-full rounded-xl border p-3"/></label>
       <div className="flex items-end"><button className="w-full rounded-xl bg-[var(--navy)] p-3 font-bold text-white">تحميل الحسابات</button></div>
     </form>
+    {clientId && canManage && data.years.some((year)=>year.status==="closed") && data.years.some((year)=>year.status==="open") ? <form action={carryForwardOpeningBalances} className="mt-6 grid gap-3 rounded-2xl border bg-white p-4 md:grid-cols-3">
+      <div className="md:col-span-3"><h2 className="font-bold">ترحيل الأرصدة إلى سنة لاحقة</h2><p className="mt-1 text-xs leading-6 text-slate-500">ينقل الأرصدة الختامية لحسابات الأصول والالتزامات وحقوق الملكية بعد إقفال السنة، ويفصل كل عملة. يشترط ألا تكون السنة المستهدفة قد احتوت أرصدة افتتاحية من قبل.</p></div>
+      <label className="text-sm font-semibold">السنة المصدر<select name="sourceYearId" required className="mt-2 w-full rounded-xl border p-3"><option value="">اختر السنة المغلقة</option>{data.years.filter((year)=>year.status==="closed").map((year)=><option key={year.id} value={year.id}>{year.code} — {year.name} ({year.endDate})</option>)}</select></label>
+      <label className="text-sm font-semibold">السنة المستهدفة<select name="targetYearId" required className="mt-2 w-full rounded-xl border p-3"><option value="">اختر السنة المفتوحة</option>{data.years.filter((year)=>year.status==="open").map((year)=><option key={year.id} value={year.id}>{year.code} — {year.name} ({year.startDate})</option>)}</select></label>
+      <div className="flex items-end"><button className="w-full rounded-xl border border-[var(--navy)] p-3 font-bold text-[var(--navy)]">ترحيل الأرصدة</button></div>
+    </form> : null}
     {clientId && fiscalYearId ? <section className="mt-6 overflow-hidden rounded-2xl border bg-white">
       <div className="border-b p-4 text-sm text-slate-600">{data.accounts.length} حساب قابل للترحيل · {data.balances.length} رصيد مسجل · {currencyCode}</div>
       {canManage && data.years.find((year) => year.id === fiscalYearId)?.status === "open" && data.accounts.some((account) => !existingIds.has(account.id)) ? <form action={createOpeningBalances} className="p-4">
