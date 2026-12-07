@@ -311,6 +311,30 @@ export async function updateTaxNoticeStatus(form: FormData) {
   redirect("/tax/notices?updated=1");
 }
 
+export async function publishTaxReturn(form: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "tax.returns.review");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const parsed = z.object({ returnId: uuid }).safeParse({ returnId: field(form, "returnId") });
+  if (!parsed.success) redirect("/tax/returns?error=publish-validation");
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const [row] = await tx.select().from(clientTaxReturns).where(eq(clientTaxReturns.id, parsed.data.returnId)).limit(1).for("update");
+    if (!row || !["approved","submitted"].includes(row.status)) throw new Error("لا يمكن نشر إقرار غير معتمد");
+    if (row.clientVisible) throw new Error("الإقرار منشور بالفعل");
+    await tx.update(clientTaxReturns).set({
+      clientVisible: true, publishedAt: new Date(), publishedBy: session.userId, updatedAt: new Date(),
+    }).where(eq(clientTaxReturns.id, row.id));
+    await tx.insert(auditLogs).values({
+      actorType: "internal", actorId: session.userId, clientId: row.clientId,
+      entityType: "client_tax_return", entityId: row.id, action: "publish_to_client",
+      before: { clientVisible: false }, after: { clientVisible: true, status: row.status },
+    });
+  });
+  revalidatePath("/tax/returns"); revalidatePath("/portal/tax-returns");
+  redirect(`/tax/returns/${parsed.data.returnId}?published=1`);
+}
+
 export async function createTaxNotice(form: FormData) {
   const session = await getInternalSession();
   if (!session) redirect("/login");
