@@ -19,7 +19,7 @@ export default async function OrganizationSettingsPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const session = await getInternalSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/login?login=expired");
   const canManageOrganization = session.permissions.has("settings.manage");
   const canManageDepartments = session.permissions.has("settings.departments.manage");
   if (!canManageOrganization && !canManageDepartments) requirePermission(session, "settings.manage");
