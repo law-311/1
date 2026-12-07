@@ -31,7 +31,7 @@ const permissionDefinitions: Array<[string, string]> = [
   ["legal.consultations.approve", "اعتماد الاستشارات"], ["legal.claims.manage", "إدارة المطالبات"],
   ["legal.labor.manage", "إدارة شؤون العمل"], ["legal.library.view", "عرض المكتبة القانونية"],
   ["legal.library.manage", "إدارة المكتبة القانونية"],
-  ["acc.coa.manage", "إدارة دليل الحسابات"], ["acc.fiscal_years.manage", "إدارة السنوات المالية"], ["acc.entries.view", "عرض القيود"],
+  ["acc.coa.manage", "إدارة دليل الحسابات"], ["acc.fiscal_years.manage", "إدارة السنوات المالية"], ["acc.opening_balances.manage", "إدارة الأرصدة الافتتاحية"], ["acc.entries.view", "عرض القيود"],
   ["acc.entries.create", "إنشاء القيود"], ["acc.entries.review", "مراجعة القيود"],
   ["acc.entries.post", "ترحيل القيود"], ["acc.entries.reverse", "عكس القيود المرحلة"], ["acc.periods.close", "إقفال الفترات المحاسبية"],
   ["acc.reports.view", "عرض التقارير المحاسبية"], ["acc.inventory.manage", "إدارة المخزون"],
@@ -92,7 +92,7 @@ const defaultRolePermissions: Array<[string, string[]]> = [
     "portal.requests.respond", "reports.view", "reports.create", "search.global",
   ]],
   ["accountant", [
-    "clients.view", "clients.view_financials", "contracts.view", "services.view", "acc.coa.manage", "acc.fiscal_years.manage",
+    "clients.view", "clients.view_financials", "contracts.view", "services.view", "acc.coa.manage", "acc.fiscal_years.manage", "acc.opening_balances.manage",
     "acc.entries.view", "acc.entries.create", "acc.entries.review", "acc.entries.post", "acc.entries.reverse",
     "acc.periods.close", "acc.reports.view", "acc.inventory.manage", "acc.parties.manage",
     "tasks.view_assigned", "tasks.edit", "visits.view", "reports.view",
