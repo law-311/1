@@ -23,7 +23,7 @@ export async function publishAccountingReport(form:FormData){
   const session=await getInternalSession();
   if(!session) redirect("/login");
   requirePermission(session,"acc.reports.view");
-  requirePermission(session,"portal.visibility.toggle");
+  requirePermission(session,"acc.reports.publish");
   if(!db) throw new Error("قاعدة البيانات غير متاحة");
   const parsed=z.object({
     clientId:uuid,fiscalYearId:uuid,
