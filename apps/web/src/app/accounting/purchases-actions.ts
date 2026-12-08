@@ -10,7 +10,7 @@ import { db } from "@platform/db/client";
 import {
   auditLogs, clientAccountingParties, clientAccountingAccountMappings, clientChartAccounts,
   clientFiscalYears, clientInventoryItems, clientInventoryMovements, clientJournalEntries,
-  clientJournalLines, clientPurchaseInvoices, clientPurchaseInvoiceLines, clientPurchaseInvoicePayments,
+  clientJournalLines, clientPurchaseInvoices, clientPurchaseInvoiceLines, clientPurchaseInvoicePayments,\n  clientPurchaseReturns, clientPurchaseReturnLines,
 } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { getInternalSession } from "@/lib/auth";
