@@ -236,9 +236,11 @@ export async function issueCreditNote(form: FormData) {
   if (!db) throw new Error("قاعدة البيانات غير متاحة");
   const parsed = z.object({ creditNoteId: uuid }).safeParse({ creditNoteId: field(form, "creditNoteId") });
   if (!parsed.success) redirect("/billing/invoices?error=credit-validation");
+  let redirectInvoiceId = "";
   await withTenantScope(db, { userType: "internal" }, async (tx) => {
     const [note] = await tx.select().from(clientCreditNotes).where(eq(clientCreditNotes.id, parsed.data.creditNoteId)).limit(1).for("update");
     if (!note || note.status !== "draft") throw new Error("الإشعار الدائن غير موجود أو سبق إصداره");
+    redirectInvoiceId = note.invoiceId;
     const [invoice] = await tx.select().from(clientInvoices).where(eq(clientInvoices.id, note.invoiceId)).limit(1).for("update");
     if (!invoice || !["issued","partially_paid","partially_credited","overdue"].includes(invoice.status)) throw new Error("الفاتورة لم تعد قابلة للإشعار الدائن");
     if (note.issueDate < invoice.issueDate) throw new Error("تاريخ الإشعار الدائن غير صالح");
@@ -304,7 +306,7 @@ export async function issueCreditNote(form: FormData) {
     });
   });
   revalidatePath("/billing/invoices"); revalidatePath("/portal/invoices"); revalidatePath("/accounting/journals");
-  redirect("/billing/invoices/" + parsed.data.creditNoteId + "?creditIssued=1");
+  redirect("/billing/invoices/" + redirectInvoiceId + "?creditIssued=1");
 }
 
 export async function recordInvoicePayment(form: FormData) {
