@@ -3,15 +3,16 @@ import { redirect } from "next/navigation";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { getInternalSession } from "@/lib/auth";
 import { db } from "@platform/db/client";
-import { clients, clientAccountingParties, clientInventoryItems, clientPurchaseInvoices } from "@platform/db/schema";
+import { clients, clientAccountingParties, clientInventoryItems, clientPurchaseInvoices, clientPurchaseInvoicePayments } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
-import { createPurchaseDraft, postPurchaseInvoice } from "../purchases-actions";
+import { createPurchaseDraft, postPurchaseInvoice, recordPurchasePayment } from "../purchases-actions";
 
 const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const money=(value:string|number)=>{const [whole,fraction=""]=String(value).split(".");return whole+"."+fraction.padEnd(4,"0").slice(0,4);};
-const states:Record<string,string>={draft:"مسودة",posted:"مرحّلة"};
+const units=(value:string|number)=>{const [whole,fraction=""]=String(value).split(".");return BigInt(whole||"0")*10000n+BigInt(fraction.padEnd(4,"0").slice(0,4));};
+const money=(value:bigint|string|number)=>{const amount=typeof value==="bigint"?value:units(value);return (amount/10000n)+"."+String(amount%10000n).padStart(4,"0");};
+const states:Record<string,string>={draft:"مسودة",posted:"مرحّلة",partially_paid:"مدفوعة جزئيًا",paid:"مسددة"};
 
-export default async function PurchasesPage({searchParams}:{searchParams:Promise<{clientId?:string;created?:string;posted?:string;error?:string}>}){
+export default async function PurchasesPage({searchParams}:{searchParams:Promise<{clientId?:string;created?:string;posted?:string;payment?:string;error?:string}>}){
   const session=await getInternalSession();
   if(!session) redirect("/login?login=expired");
   if(!session.permissions.has("acc.purchases.manage")) redirect("/dashboard");
@@ -30,6 +31,13 @@ export default async function PurchasesPage({searchParams}:{searchParams:Promise
       .from(clientPurchaseInvoices).innerJoin(clientAccountingParties,eq(clientPurchaseInvoices.supplierId,clientAccountingParties.id))
       .where(eq(clientPurchaseInvoices.clientId,clientId)).orderBy(desc(clientPurchaseInvoices.invoiceDate),desc(clientPurchaseInvoices.createdAt)).limit(300):Promise.resolve([]),
   ]));
+  const payments=clientId?await withTenantScope(db,{userType:"internal"},tx=>tx.select({
+    invoiceId:clientPurchaseInvoicePayments.invoiceId,amount:clientPurchaseInvoicePayments.amount,
+    currency:clientPurchaseInvoicePayments.currencyCode,date:clientPurchaseInvoicePayments.paymentDate,
+    method:clientPurchaseInvoicePayments.method,reference:clientPurchaseInvoicePayments.reference,
+  }).from(clientPurchaseInvoicePayments).where(and(eq(clientPurchaseInvoicePayments.clientId,clientId),eq(clientPurchaseInvoicePayments.status,"confirmed"))).orderBy(asc(clientPurchaseInvoicePayments.paymentDate))):[];
+  const paymentsByInvoice=new Map<string,typeof payments>();
+  for(const payment of payments){const list=paymentsByInvoice.get(payment.invoiceId);if(list)list.push(payment);else paymentsByInvoice.set(payment.invoiceId,[payment]);}
   const selected=clientsRows.find(client=>client.id===clientId);
   return <main dir="rtl" className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-7xl">
     <Link href="/accounting" className="text-sm text-[var(--blue)]">← النظام المحاسبي</Link>
@@ -37,7 +45,7 @@ export default async function PurchasesPage({searchParams}:{searchParams:Promise
     <p className="mt-2 text-sm leading-7 text-slate-500">سجل فاتورة المورد كمسودة، ثم رحّلها بعد المراجعة لإنشاء حركة وارد للمخزون وقيد محاسبي متوازن للمخزون وضريبة المدخلات ومستحقات المورد.</p>
     <Link href="/accounting/mappings" className="mt-2 inline-block text-sm font-semibold text-[var(--blue)]">إعداد حسابات المخزون والموردين والضريبة ←</Link>
     {raw.created?<p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم حفظ مسودة فاتورة المشتريات.</p>:null}
-    {raw.posted?<p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم ترحيل فاتورة المورد وتسجيل الوارد والقيد المحاسبي.</p>:null}
+    {raw.posted?<p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم ترحيل فاتورة المورد وتسجيل الوارد والقيد المحاسبي.</p>:null}{raw.payment?<p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم تسجيل سداد المورد وترحيل القيد المحاسبي.</p>:null}
     {raw.error?<p className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">تعذر حفظ العملية؛ راجع المورد والأصناف والعملة والتواريخ وربط الحسابات.</p>:null}
     <form method="get" className="mt-5 rounded-2xl border bg-white p-4"><label className="text-sm font-semibold">العميل<select name="clientId" defaultValue={clientId} required className="mt-2 w-full rounded-xl border p-3"><option value="">اختر العميل</option>{clientsRows.map(client=><option key={client.id} value={client.id}>{client.code} — {client.name||client.legalName}</option>)}</select></label><button className="mt-3 rounded-xl border px-5 py-2 font-semibold">تحميل الموردين والأصناف</button></form>
     {selected?<><section className="mt-5 rounded-2xl border bg-white p-5"><h2 className="font-bold">إنشاء مسودة فاتورة مشتريات — {selected.code} · {selected.name||selected.legalName}</h2>
