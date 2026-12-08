@@ -66,7 +66,7 @@ export async function saveAccountingMappings(form:FormData){
     }
     await tx.insert(auditLogs).values({
       actorType:"internal",actorId:session.userId,clientId:data.clientId,
-      entityType:"client_accounting_account_mapping",entityId:data.clientId,action:"save",
+      entityType:"client_accounting_account_mapping",entityId:data.clientId,action: "update",
       before:{mappings:before.map((m)=>({type:m.mappingType,accountId:m.accountId}))},
       after:{mappings:selections},
     });
