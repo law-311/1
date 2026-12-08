@@ -34,3 +34,12 @@ CREATE POLICY client_accounting_report_snapshots_client_read ON public.client_ac
 REVOKE ALL PRIVILEGES ON TABLE public.client_accounting_report_snapshots FROM PUBLIC,anon,authenticated;
 COMMENT ON TABLE public.client_accounting_report_snapshots IS
   'Immutable point-in-time accounting report payloads; clients can read only snapshots explicitly published by internal staff.';
+
+INSERT INTO public.permissions (code,module,action,name_ar,description)
+VALUES ('acc.reports.publish','acc','reports.publish','نشر التقارير المالية للعملاء','إنشاء ونشر لقطات ميزان المراجعة والقوائم المالية في بوابة العميل')
+ON CONFLICT (code) DO UPDATE SET
+  module=EXCLUDED.module,action=EXCLUDED.action,name_ar=EXCLUDED.name_ar,description=EXCLUDED.description;
+INSERT INTO public.role_permissions (role_id,permission_id)
+SELECT r.id,p.id FROM public.roles r CROSS JOIN public.permissions p
+WHERE r.code IN ('super_admin','accountant') AND p.code='acc.reports.publish'
+ON CONFLICT DO NOTHING;
