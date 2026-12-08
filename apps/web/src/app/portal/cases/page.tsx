@@ -204,7 +204,7 @@ export default async function PortalCasesPage() {
                           <span className="text-xs text-slate-500">{event.eventDate}{event.dueDate ? " · الاستحقاق " + event.dueDate : ""}</span>
                         </div>
                         {event.details ? <p className="mt-1 whitespace-pre-wrap text-xs text-slate-600">{event.details}</p> : null}
-                        {event.externalReference && /^https?:\\/\\//i.test(event.externalReference) ? <a href={event.externalReference} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-xs text-[var(--blue)] underline">فتح المرجع الخارجي</a> : null}
+                        {event.externalReference && (event.externalReference.startsWith("https://") || event.externalReference.startsWith("http://")) ? <a href={event.externalReference} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-xs text-[var(--blue)] underline">فتح المرجع الخارجي</a> : null}
                       </div>
                     ))}
                   </div>
