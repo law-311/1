@@ -218,7 +218,7 @@ export async function transitionTaxReturn(form: FormData) {
     }
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId, clientId: row.clientId,
-      entityType: "client_tax_return", entityId: row.id, action: parsed.data.action,
+      entityType: "client_tax_return", entityId: row.id, action: parsed.data.action === "approve" ? "approve" : parsed.data.action === "submit" ? "deliver" : "update",
       before: { status: row.status },
       after: { status: parsed.data.action === "review" ? "in_review" : parsed.data.action === "approve" ? "approved" : "submitted",
         submissionChannel: parsed.data.action === "submit" ? parsed.data.submissionChannel : null,
