@@ -148,7 +148,7 @@ export async function postPurchaseInvoice(form:FormData){
       });
       await tx.insert(auditLogs).values({
         actorType:"internal",actorId:session.userId,clientId:invoice.clientId,entityType:"client_inventory_movement",
-        entityId:movementId,action:"purchase_receipt",after:{purchaseInvoiceId:invoice.id,itemId:line.itemId,quantity:line.quantity,unitCost:line.unitCost},
+        entityId:movementId,action: "create",after:{purchaseInvoiceId:invoice.id,itemId:line.itemId,quantity:line.quantity,unitCost:line.unitCost},
       });
     }
     const entryId=randomUUID(),entryNo=`${year.code}-${String(year.nextEntryNumber).padStart(6,"0")}`;
@@ -172,7 +172,7 @@ export async function postPurchaseInvoice(form:FormData){
       .where(and(eq(clientPurchaseInvoices.id,invoice.id),eq(clientPurchaseInvoices.status,"draft")));
     await tx.insert(auditLogs).values({
       actorType:"internal",actorId:session.userId,clientId:invoice.clientId,entityType:"client_purchase_invoice",
-      entityId:invoice.id,action:"post",before:{status:"draft"},after:{status:"posted",entryNo,currencyCode:invoice.currencyCode,totalAmount:fromUnits(total)},
+      entityId:invoice.id,action: "approve",before:{status:"draft"},after:{status:"posted",entryNo,currencyCode:invoice.currencyCode,totalAmount:fromUnits(total)},
     });
   });
   revalidatePath("/accounting/purchases"); revalidatePath("/accounting/inventory");
@@ -251,11 +251,11 @@ export async function recordPurchasePayment(form:FormData){
       .where(eq(clientPurchaseInvoices.id,invoice.id));
     await tx.insert(auditLogs).values({
       actorType:"internal",actorId:session.userId,clientId:invoice.clientId,entityType:"client_journal_entry",
-      entityId:entryId,action:"purchase_payment_posting",after:{entryNo,purchaseInvoiceId:invoice.id,paymentId,currencyCode:invoice.currencyCode,amount:fromUnits(amount)},
+      entityId:entryId,action: "create",after:{entryNo,purchaseInvoiceId:invoice.id,paymentId,currencyCode:invoice.currencyCode,amount:fromUnits(amount)},
     });
     await tx.insert(auditLogs).values({
       actorType:"internal",actorId:session.userId,clientId:invoice.clientId,entityType:"client_purchase_invoice",
-      entityId:invoice.id,action:"payment",before:{status:invoice.status},after:{status:nextStatus,paid:fromUnits(paid+amount),outstanding:fromUnits(outstanding-amount)},
+      entityId:invoice.id,action: "create",before:{status:invoice.status},after:{status:nextStatus,paid:fromUnits(paid+amount),outstanding:fromUnits(outstanding-amount)},
     });
   });
   revalidatePath("/accounting/purchases"); revalidatePath("/accounting/journals");
