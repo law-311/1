@@ -7,7 +7,7 @@ import { clients, clientInvoices } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { createInvoiceDraft } from "../actions";
 
-const states: Record<string,string> = { draft:"مسودة", issued:"صادرة", partially_paid:"مدفوعة جزئيًا", paid:"مسددة", overdue:"متأخرة", cancelled:"ملغاة" };
+const states: Record<string,string> = { draft:"مسودة", issued:"صادرة", partially_paid:"مدفوعة جزئيًا", partially_credited:"مخفضة جزئيًا", credited:"مغطاة بإشعار دائن", settled:"مسواة", paid:"مسددة", overdue:"متأخرة", cancelled:"ملغاة" };
 const money = (value: string | number) => { const [whole, fraction = ""] = String(value).split("."); return `${whole}.${fraction.padEnd(4,"0").slice(0,4)}`; };
 
 export default async function InvoicesPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
