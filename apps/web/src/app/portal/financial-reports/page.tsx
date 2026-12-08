@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { getClientSession } from "@/lib/auth";
 import { db } from "@platform/db/client";
 import { clientUsers, clientAccountingReportSnapshots } from "@platform/db/schema";
@@ -28,7 +28,7 @@ export default async function PortalFinancialReportsPage(){
     currency:clientAccountingReportSnapshots.currencyCode,start:clientAccountingReportSnapshots.periodStart,
     end:clientAccountingReportSnapshots.periodEnd,payload:clientAccountingReportSnapshots.payload,
     publishedAt:clientAccountingReportSnapshots.publishedAt,
-  }).from(clientAccountingReportSnapshots).where(eq(clientAccountingReportSnapshots.status,"published"))
+  }).from(clientAccountingReportSnapshots).where(and(eq(clientAccountingReportSnapshots.clientId,session.clientId),eq(clientAccountingReportSnapshots.status,"published")))
     .orderBy(desc(clientAccountingReportSnapshots.publishedAt)).limit(100));
   return <main dir="rtl" className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-6xl">
     <Link href="/portal" className="text-sm text-[var(--blue)]">← الصفحة الرئيسية</Link>
