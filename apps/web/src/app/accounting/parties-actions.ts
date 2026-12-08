@@ -8,7 +8,8 @@ import { z } from "zod";
 import { requirePermission } from "@platform/auth/permissions";
 import { db } from "@platform/db/client";
 import {
-  auditLogs, clients, clientAccountingParties, clientInventoryItems, clientInventoryMovements,\n  clientAccountingAccountMappings, clientChartAccounts, clientFiscalYears, clientJournalEntries, clientJournalLines,
+  auditLogs, clients, clientAccountingParties, clientInventoryItems, clientInventoryMovements,
+  clientAccountingAccountMappings, clientChartAccounts, clientFiscalYears, clientJournalEntries, clientJournalLines,
 } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { getInternalSession } from "@/lib/auth";
@@ -202,5 +203,9 @@ export async function recordInventoryMovement(form: FormData) {
     });
   });
   revalidatePath("/accounting/inventory");
+  revalidatePath("/accounting/journals");
+  revalidatePath("/accounting/reports/general-ledger");
+  revalidatePath("/accounting/reports/trial-balance");
+  revalidatePath("/accounting/reports/balance-sheet");
   redirect("/accounting/inventory?movement=1");
 }
