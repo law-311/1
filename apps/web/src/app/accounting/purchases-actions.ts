@@ -202,13 +202,16 @@ export async function recordPurchasePayment(form:FormData){
   const paymentId=randomUUID();
   await withTenantScope(db,{userType:"internal"},async(tx)=>{
     const [invoice]=await tx.select().from(clientPurchaseInvoices).where(eq(clientPurchaseInvoices.id,parsed.data.invoiceId)).limit(1).for("update");
-    if(!invoice||!["posted","partially_paid"].includes(invoice.status)) throw new Error("لا يمكن تسجيل دفعة على فاتورة مشتريات غير مرحلة أو مسددة");
+    if(!invoice||!["posted","partially_paid","partially_returned"].includes(invoice.status)) throw new Error("لا يمكن تسجيل دفعة على فاتورة مشتريات غير مرحلة أو مسددة أو مردودة بالكامل");
     if(parsed.data.paymentDate<invoice.invoiceDate) throw new Error("تاريخ السداد لا يمكن أن يسبق تاريخ فاتورة المورد");
     const payments=await tx.select({amount:clientPurchaseInvoicePayments.amount}).from(clientPurchaseInvoicePayments)
       .where(and(eq(clientPurchaseInvoicePayments.invoiceId,invoice.id),eq(clientPurchaseInvoicePayments.status,"confirmed")));
     const paid=payments.reduce((sum,row)=>sum+toUnits(String(row.amount)),0n);
-    const outstanding=toUnits(String(invoice.totalAmount))-paid;
-    if(amount>outstanding) throw new Error("قيمة السداد أكبر من مستحق المورد");
+    const postedReturns=await tx.select({totalAmount:clientPurchaseReturns.totalAmount}).from(clientPurchaseReturns)
+      .where(and(eq(clientPurchaseReturns.invoiceId,invoice.id),eq(clientPurchaseReturns.status,"posted")));
+    const returned=postedReturns.reduce((sum,row)=>sum+toUnits(String(row.totalAmount)),0n);
+    const outstanding=toUnits(String(invoice.totalAmount))-paid-returned;
+    if(amount>outstanding) throw new Error("قيمة السداد أكبر من مستحق المورد بعد المرتجعات");
     const mappingRows=await tx.select({type:clientAccountingAccountMappings.mappingType,accountId:clientAccountingAccountMappings.accountId})
       .from(clientAccountingAccountMappings).where(eq(clientAccountingAccountMappings.clientId,invoice.clientId));
     const mapping=new Map(mappingRows.map(row=>[row.type,row.accountId]));
@@ -247,7 +250,7 @@ export async function recordPurchasePayment(form:FormData){
     ]);
     await tx.update(clientJournalEntries).set({status:"posted",postedBy:session.userId,postedAt:new Date(),updatedAt:new Date()})
       .where(eq(clientJournalEntries.id,entryId));
-    const nextStatus=amount===outstanding?"paid":"partially_paid";
+    const remainingAfterPayment=outstanding-amount;\n    const nextStatus=remainingAfterPayment===0n?(returned>0n?"settled":"paid"):returned>0n?"partially_returned":paid+amount>0n?"partially_paid":"posted";
     await tx.update(clientPurchaseInvoices).set({status:nextStatus,updatedAt:new Date()})
       .where(eq(clientPurchaseInvoices.id,invoice.id));
     await tx.insert(auditLogs).values({
@@ -256,7 +259,7 @@ export async function recordPurchasePayment(form:FormData){
     });
     await tx.insert(auditLogs).values({
       actorType:"internal",actorId:session.userId,clientId:invoice.clientId,entityType:"client_purchase_invoice",
-      entityId:invoice.id,action: "create",before:{status:invoice.status},after:{status:nextStatus,paid:fromUnits(paid+amount),outstanding:fromUnits(outstanding-amount)},
+      entityId:invoice.id,action: "create",before:{status:invoice.status},after:{status:nextStatus,paid:fromUnits(paid+amount),returned:fromUnits(returned),outstanding:fromUnits(remainingAfterPayment)},
     });
   });
   revalidatePath("/accounting/purchases"); revalidatePath("/accounting/journals");
