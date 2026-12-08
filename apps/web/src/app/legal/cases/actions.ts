@@ -573,16 +573,16 @@ export async function setLegalCaseEventVisibility(formData: FormData) {
   if(!parsed.success) redirect("/legal/cases");
   let blocked=false;
   await withTenantScope(db,{userType:"internal"},async(tx)=>{
+    // Lock the parent first, matching case-level unpublication lock order.
+    const [parent]=await tx.select({id:legalCases.id,clientId:legalCases.clientId,clientVisible:legalCases.clientVisible})
+      .from(legalCases).where(eq(legalCases.id,parsed.data.caseId)).limit(1).for("update");
+    if(!parent) throw new Error("القضية غير موجودة");
     const [event]=await tx.select().from(legalCaseEvents)
-      .where(and(eq(legalCaseEvents.id,parsed.data.eventId),eq(legalCaseEvents.caseId,parsed.data.caseId)))
+      .where(and(eq(legalCaseEvents.id,parsed.data.eventId),eq(legalCaseEvents.caseId,parent.id),eq(legalCaseEvents.clientId,parent.clientId)))
       .limit(1).for("update");
     if(!event||event.status==="cancelled") throw new Error("الإجراء غير موجود أو ملغى");
     const visible=parsed.data.visible==="true";
-    if(visible){
-      const [parent]=await tx.select({clientVisible:legalCases.clientVisible})
-        .from(legalCases).where(and(eq(legalCases.id,event.caseId),eq(legalCases.clientId,event.clientId))).limit(1).for("update");
-      if(!parent?.clientVisible||event.eventType==="internal_note"){blocked=true;return;}
-    }
+    if(visible&&(!parent.clientVisible||event.eventType==="internal_note")){blocked=true;return;}
     await tx.update(legalCaseEvents).set({clientVisible:visible,updatedAt:new Date()})
       .where(and(eq(legalCaseEvents.id,event.id),eq(legalCaseEvents.clientVisible,event.clientVisible)));
     await tx.insert(auditLogs).values({
