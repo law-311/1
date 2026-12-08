@@ -17,6 +17,10 @@ const mappings=[
   {type:"payment_card",title:"حساب تحصيل البطاقات",accountType:"asset",required:false},
   {type:"payment_cheque",title:"حساب الشيكات",accountType:"asset",required:false},
   {type:"payment_other",title:"حساب وسائل التحصيل الأخرى",accountType:"asset",required:false},
+  {type:"inventory_asset",title:"حساب المخزون (أصل)",accountType:"asset",required:false},
+  {type:"inventory_offset",title:"حساب مقابل مشتريات المخزون",accountType:"liability",required:false},
+  {type:"cost_of_goods_sold",title:"حساب تكلفة البضاعة المباعة",accountType:"expense",required:false},
+  {type:"inventory_adjustment",title:"حساب تسويات المخزون",accountType:"expense",required:false},
 ];
 
 export default async function AccountingMappingsPage({searchParams}:{searchParams:Promise<{clientId?:string;saved?:string;error?:string}>}){
@@ -36,13 +40,13 @@ export default async function AccountingMappingsPage({searchParams}:{searchParam
   const values=new Map(existing.map(m=>[m.mappingType,m.accountId]));
   return <main dir="rtl" className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-5xl"><Link href="/accounting" className="text-sm text-[var(--blue)]">← النظام المحاسبي</Link>
     <h1 className="mt-4 text-3xl font-bold text-[var(--navy)]">ربط الحسابات بالفواتير والتحصيل</h1>
-    <p className="mt-2 text-sm leading-7 text-slate-500">تحدد هذه الإعدادات الحسابات التي تستخدمها المنصة لإنشاء قيود يومية تلقائية عند إصدار الفواتير وتسجيل الدفعات.</p>
+    <p className="mt-2 text-sm leading-7 text-slate-500">تحدد هذه الإعدادات الحسابات التي تستخدمها المنصة لإنشاء قيود يومية تلقائية للفواتير والتحصيل وحركات المخزون وتكلفة المبيعات.</p>
     <form method="get" className="mt-5 rounded-2xl border bg-white p-4"><label className="text-sm font-semibold">العميل<select name="clientId" defaultValue={clientId} required className="mt-2 w-full rounded-xl border p-3"><option value="">اختر العميل</option>{clientsRows.map(c=><option key={c.id} value={c.id}>{c.code} — {c.name||c.legalName}</option>)}</select></label><button className="mt-3 rounded-xl border px-5 py-2 font-semibold">تحميل الحسابات</button></form>
     {raw.saved?<p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم حفظ ربط الحسابات.</p>:null}
     {raw.error?<p className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">راجع الحسابات المختارة؛ يجب أن تكون من العميل نفسه ونشطة وقابلة للترحيل ومطابقة لنوع الحساب.</p>:null}
     {selected?<form action={saveAccountingMappings} className="mt-5 space-y-4 rounded-2xl border bg-white p-5"><input type="hidden" name="clientId" value={clientId}/><h2 className="font-bold">{selected.code} — {selected.name||selected.legalName}</h2>
       {mappings.map((mapping)=><label key={mapping.type} className="block text-sm font-semibold">{mapping.title}{mapping.required?<span className="mr-1 text-red-600">*</span>:null}<select name={mapping.type} required={mapping.required} defaultValue={values.get(mapping.type)||""} className="mt-2 w-full rounded-xl border p-3"><option value="">— غير محدد —</option>{accounts.filter(a=>a.type===mapping.accountType).map(a=><option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}</select></label>)}
-      <p className="text-xs leading-6 text-slate-500">يلزم تحديد حساب الذمم المدينة وحساب الإيرادات قبل إصدار أي فاتورة. يلزم تحديد حساب ضريبة المخرجات إذا احتوت الفاتورة ضريبة، وحساب التحصيل المناسب لكل طريقة دفع تستخدمها.</p>
+      <p className="text-xs leading-6 text-slate-500">يلزم تحديد حساب الذمم والإيرادات للفواتير، وحسابات وسائل التحصيل المستخدمة. ولتشغيل تقييم المخزون آليًا يلزم تحديد حساب المخزون ومقابل المشتريات وتكلفة المبيعات والتسويات.</p>
       <button className="rounded-xl bg-[var(--navy)] px-6 py-3 font-bold text-white">حفظ الربط المحاسبي</button>
     </form>:null}
   </div></main>;
