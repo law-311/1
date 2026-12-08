@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@platform/db/client";
-import { clientUsers, legalCases, legalHearings, legalCaseDocuments, documents, documentVersions } from "@platform/db/schema";
+import { clientUsers, legalCases, legalHearings, legalCaseDocuments, legalCaseEvents, documents, documentVersions } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { getClientSession } from "@/lib/auth";
 import { getNextVisibleHearingDate } from "@/lib/legal-portal";
@@ -64,6 +64,23 @@ export default async function PortalCasesPage() {
       )
     : [];
 
+  const caseEvents = ids.length
+    ? await withTenantScope(db, { userType: "client", clientId: session.clientId }, (tx) =>
+        tx.select({
+          id: legalCaseEvents.id, caseId: legalCaseEvents.caseId, eventType: legalCaseEvents.eventType,
+          title: legalCaseEvents.title, details: legalCaseEvents.details, eventDate: legalCaseEvents.eventDate,
+          dueDate: legalCaseEvents.dueDate, status: legalCaseEvents.status, externalReference: legalCaseEvents.externalReference,
+        }).from(legalCaseEvents)
+          .innerJoin(legalCases, eq(legalCases.id, legalCaseEvents.caseId))
+          .where(and(
+            eq(legalCaseEvents.clientId, session.clientId), eq(legalCaseEvents.clientVisible, true),
+            eq(legalCases.clientId, session.clientId), eq(legalCases.clientVisible, true),
+            inArray(legalCaseEvents.caseId, ids),
+          ))
+          .orderBy(asc(legalCaseEvents.eventDate)).limit(500),
+      )
+    : [];
+
   const caseDocuments = ids.length
     ? await withTenantScope(db, { userType: "client", clientId: session.clientId }, (tx) =>
         tx.select({
@@ -91,6 +108,13 @@ export default async function PortalCasesPage() {
           .limit(300),
       )
     : [];
+
+  const eventsByCase = new Map<string, typeof caseEvents>();
+  for (const event of caseEvents) {
+    const existing = eventsByCase.get(event.caseId);
+    if (existing) existing.push(event);
+    else eventsByCase.set(event.caseId, [event]);
+  }
 
   const documentsByCase = new Map<string, typeof caseDocuments>();
   for (const document of caseDocuments) {
@@ -141,6 +165,7 @@ export default async function PortalCasesPage() {
           ) : rows.map((c) => {
             const caseHearings = hearingsByCase.get(c.id) ?? [];
             const publishedDocuments = documentsByCase.get(c.id) ?? [];
+            const publishedEvents = eventsByCase.get(c.id) ?? [];
             const nextPublishedHearing = getNextVisibleHearingDate(c.id, caseHearings, today);
             return (
               <article key={c.id} className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -167,6 +192,21 @@ export default async function PortalCasesPage() {
                         </Link>
                       ))}
                     </div>
+                  </div>
+                ) : null}
+                {publishedEvents.length > 0 ? (
+                  <div className="mt-3 border-t border-slate-100 pt-3">
+                    <h3 className="text-sm font-semibold">الإجراءات والمواعيد المنشورة</h3>
+                    {publishedEvents.map((event) => (
+                      <div key={event.id} className="mt-2 rounded-lg bg-slate-50 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-sm font-semibold">{event.title}</p>
+                          <span className="text-xs text-slate-500">{event.eventDate}{event.dueDate ? " · الاستحقاق " + event.dueDate : ""}</span>
+                        </div>
+                        {event.details ? <p className="mt-1 whitespace-pre-wrap text-xs text-slate-600">{event.details}</p> : null}
+                        {event.externalReference && /^https?:\\/\\//i.test(event.externalReference) ? <a href={event.externalReference} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-xs text-[var(--blue)] underline">فتح المرجع الخارجي</a> : null}
+                      </div>
+                    ))}
                   </div>
                 ) : null}
                 <div className="mt-3 border-t border-slate-100 pt-3">
