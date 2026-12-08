@@ -99,6 +99,13 @@ export async function postPurchaseInvoice(form:FormData){
     if(!invoice||invoice.status!=="draft") throw new Error("فاتورة المشتريات غير موجودة أو سبق ترحيلها");
     const lines=await tx.select().from(clientPurchaseInvoiceLines).where(eq(clientPurchaseInvoiceLines.invoiceId,invoice.id)).orderBy(asc(clientPurchaseInvoiceLines.lineNo));
     if(!lines.length) throw new Error("لا يمكن ترحيل فاتورة مشتريات بلا بنود");
+    for(const line of lines){
+      const quantity=toUnits(String(line.quantity)),unitCost=toUnits(String(line.unitCost)),taxRate=toUnits(String(line.taxRate));
+      const expectedSubtotal=(quantity*unitCost+5000n)/10000n;
+      const expectedTax=(expectedSubtotal*taxRate+500000n)/1000000n;
+      if(expectedSubtotal!==toUnits(String(line.lineSubtotal))||expectedTax!==toUnits(String(line.taxAmount))||
+        expectedSubtotal+expectedTax!==toUnits(String(line.lineTotal))) throw new Error("قيمة أحد بنود فاتورة الشراء لا تطابق الكمية والتكلفة والضريبة");
+    }
     const subtotal=lines.reduce((sum,line)=>sum+toUnits(String(line.lineSubtotal)),0n);
     const taxAmount=lines.reduce((sum,line)=>sum+toUnits(String(line.taxAmount)),0n);
     const total=lines.reduce((sum,line)=>sum+toUnits(String(line.lineTotal)),0n);
