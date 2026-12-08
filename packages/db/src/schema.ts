@@ -215,7 +215,7 @@ export const documents = pgTable("documents", {
   uploadedBy: uuid("uploaded_by").references(() => users.id, { onDelete: "set null" }),
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
   ...timestamps,
-}, (t) => [index("documents_client_idx").on(t.clientId)]);
+}, (t) => [index("documents_client_idx").on(t.clientId), uniqueIndex("documents_id_client_unique").on(t.id,t.clientId)]);
 
 export const documentVersions = pgTable("document_versions", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -390,7 +390,7 @@ export const legalCases = pgTable("legal_cases", {
   closedAt: timestamp("closed_at", { withTimezone: true }),
   ...timestamps,
 }, (t) => [
-  index("legal_cases_client_status_idx").on(t.clientId, t.status),
+  uniqueIndex("legal_cases_id_client_unique").on(t.id,t.clientId),\n  index("legal_cases_client_status_idx").on(t.clientId, t.status),
   index("legal_cases_lawyer_idx").on(t.assignedLawyerId, t.status),
   index("legal_cases_next_hearing_idx").on(t.nextHearingAt),
 ]);
@@ -419,6 +419,22 @@ export const legalHearings = pgTable("legal_hearings", {
   index("legal_hearings_client_date_idx").on(t.clientId, t.hearingDate),
 ]);
 
+
+export const legalCaseDocuments = pgTable("legal_case_documents", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  caseId: uuid("case_id").notNull(),
+  clientId: uuid("client_id").notNull(),
+  documentId: uuid("document_id").notNull(),
+  clientVisible: boolean("client_visible").notNull().default(false),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("legal_case_documents_case_document_unique").on(t.caseId,t.documentId),
+  foreignKey({name:"legal_case_documents_case_fk",columns:[t.caseId,t.clientId],foreignColumns:[legalCases.id,legalCases.clientId]}).onDelete("cascade"),
+  foreignKey({name:"legal_case_documents_document_fk",columns:[t.documentId,t.clientId],foreignColumns:[documents.id,documents.clientId]}).onDelete("restrict"),
+  index("legal_case_documents_client_case_idx").on(t.clientId,t.caseId),
+]);
 
 export const clientFiscalYears = pgTable("client_fiscal_years", {
   id: uuid("id").defaultRandom().primaryKey(),
