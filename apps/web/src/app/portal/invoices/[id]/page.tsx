@@ -3,12 +3,12 @@ import { notFound, redirect } from "next/navigation";
 import { asc, and, eq } from "drizzle-orm";
 import { getClientSession } from "@/lib/auth";
 import { db } from "@platform/db/client";
-import { clientUsers, clientInvoices, clientInvoiceLines, clientInvoicePayments } from "@platform/db/schema";
+import { clientUsers, clientInvoices, clientInvoiceLines, clientInvoicePayments, clientCreditNotes } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 
 const units = (value: string | number) => { const [whole, fraction = ""] = String(value).split("."); return BigInt(whole || "0") * 10000n + BigInt(fraction.padEnd(4,"0").slice(0,4)); };
 const money = (value: bigint) => `${value / 10000n}.${String(value % 10000n).padStart(4,"0")}`;
-const states: Record<string,string> = { issued:"صادرة", partially_paid:"مدفوعة جزئيًا", paid:"مسددة", overdue:"متأخرة" };
+const states: Record<string,string> = { issued:"صادرة", partially_paid:"مدفوعة جزئيًا", partially_credited:"مخفضة جزئيًا بإشعار دائن", credited:"مغطاة بالكامل بإشعار دائن", settled:"مسواة بالسداد والإشعارات الدائنة", paid:"مسددة", overdue:"متأخرة" };
 
 export default async function PortalInvoiceDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await getClientSession();
@@ -30,11 +30,16 @@ export default async function PortalInvoiceDetailPage({ params }: { params: Prom
     const payments = await tx.select().from(clientInvoicePayments).where(and(
       eq(clientInvoicePayments.invoiceId, invoice.id), eq(clientInvoicePayments.clientId, session.clientId),
     )).orderBy(asc(clientInvoicePayments.paymentDate));
-    return { invoice, lines, payments };
+    const credits = await tx.select().from(clientCreditNotes).where(and(
+      eq(clientCreditNotes.invoiceId, invoice.id), eq(clientCreditNotes.clientId, session.clientId),
+      eq(clientCreditNotes.clientVisible, true), eq(clientCreditNotes.status, "issued"),
+    )).orderBy(asc(clientCreditNotes.issueDate));
+    return { invoice, lines, payments, credits };
   });
   if (!data) notFound();
   const paid = data.payments.filter((p)=>p.status==="confirmed").reduce((sum,p)=>sum+units(p.amount),0n);
-  const outstanding = units(data.invoice.totalAmount)-paid;
+  const credited = data.credits.reduce((sum,credit)=>sum+units(credit.totalAmount),0n);
+  const outstanding = units(data.invoice.totalAmount)-paid-credited;
   return <main dir="rtl" className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-5xl"><Link href="/portal/invoices" className="text-sm text-[var(--blue)]">← فواتير شركتك</Link>
     <header className="mt-4"><p className="text-xs font-mono text-slate-400">{data.invoice.invoiceNo}</p><h1 className="mt-1 text-3xl font-bold text-[var(--navy)]">تفاصيل الفاتورة</h1><p className="mt-2 text-sm text-slate-500">تاريخ الإصدار {data.invoice.issueDate} · تاريخ الاستحقاق {data.invoice.dueDate} · {states[data.invoice.status]||data.invoice.status}</p></header>
     <section className="mt-6 overflow-hidden rounded-2xl border bg-white"><div className="border-b p-4 font-bold">تفاصيل البنود</div><div className="overflow-x-auto"><table className="w-full text-right text-sm"><thead className="bg-slate-50"><tr><th className="p-3">الوصف</th><th className="p-3">الكمية</th><th className="p-3">سعر الوحدة</th><th className="p-3">الضريبة</th><th className="p-3">الإجمالي</th></tr></thead><tbody>{data.lines.map((line)=><tr key={line.id} className="border-t"><td className="p-3">{line.description}</td><td className="p-3">{money(units(line.quantity))}</td><td className="p-3">{money(units(line.unitPrice))}</td><td className="p-3">{money(units(line.taxAmount))}</td><td className="p-3">{money(units(line.lineTotal))} {data.invoice.currencyCode}</td></tr>)}</tbody></table></div>
