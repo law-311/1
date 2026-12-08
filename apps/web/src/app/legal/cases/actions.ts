@@ -377,7 +377,7 @@ export async function setLegalCaseDocumentVisibility(formData: FormData) {
   if (!session) redirect("/login");
   requirePermission(session, "portal.visibility.toggle");
   if (!db) throw new Error("قاعدة البيانات غير متاحة");
-  const parsed = z.object({ linkId: z.string().uuid(), visible: z.enum(["true", "false"]) })
+  const parsed = z.object({ linkId: z.string().uuid(), caseId: z.string().uuid(), visible: z.enum(["true", "false"]) })
     .safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) redirect("/legal/cases");
   const visible = parsed.data.visible === "true";
@@ -391,7 +391,7 @@ export async function setLegalCaseDocumentVisibility(formData: FormData) {
       .innerJoin(legalCases, eq(legalCaseDocuments.caseId, legalCases.id))
       .innerJoin(documents, eq(legalCaseDocuments.documentId, documents.id))
       .where(eq(legalCaseDocuments.id, parsed.data.linkId)).limit(1).for("update");
-    if (!link) throw new Error("رابط مستند القضية غير موجود");
+    if (!link || link.caseId !== parsed.data.caseId) throw new Error("رابط مستند القضية غير موجود");
     if (visible && (!link.caseVisible || link.documentVisibility !== "client" || link.confidentiality !== "normal" || link.deletedAt || !link.currentVersionId)) {
       throw new Error("لا يمكن نشر المستند: يجب نشر القضية والمستند نفسه وأن يكون غير سري وله إصدار حالي");
     }
@@ -406,7 +406,7 @@ export async function setLegalCaseDocumentVisibility(formData: FormData) {
   });
   revalidatePath("/portal/cases");
   revalidatePath("/legal/cases");
-  redirect("/legal/cases?documentVisibility=1");
+  redirect("/legal/cases/" + parsed.data.caseId + "?documentVisibility=1");
 }
 
 export async function setLegalHearingVisibility(formData: FormData) {
