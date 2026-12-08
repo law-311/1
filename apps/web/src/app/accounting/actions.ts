@@ -99,9 +99,12 @@ export async function createOpeningBalances(form: FormData) {
   const amount = z.string().trim().regex(/^\d{1,15}(?:\.\d{1,4})?$/);
   const lines: Array<{ accountId: string; debit: string; credit: string }> = [];
   for (let i = 0; i < accountIds.length; i++) {
-    const accountId = typeof accountIds[i] === "string" ? accountIds[i] : "";
-    const debitRaw = typeof debits[i] === "string" && debits[i].trim() ? debits[i].trim() : "0";
-    const creditRaw = typeof credits[i] === "string" && credits[i].trim() ? credits[i].trim() : "0";
+    const accountValue = accountIds[i];
+    const debitValue = debits[i];
+    const creditValue = credits[i];
+    const accountId = typeof accountValue === "string" ? accountValue : "";
+    const debitRaw = typeof debitValue === "string" && debitValue.trim() ? debitValue.trim() : "0";
+    const creditRaw = typeof creditValue === "string" && creditValue.trim() ? creditValue.trim() : "0";
     if (!uuid.safeParse(accountId).success || !amount.safeParse(debitRaw).success || !amount.safeParse(creditRaw).success) {
       redirect("/accounting/opening-balances?error=amount");
     }
