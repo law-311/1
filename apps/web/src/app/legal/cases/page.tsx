@@ -26,7 +26,7 @@ export default async function LegalCasesPage({searchParams}:{searchParams:Promis
  ]));
  return <main className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-7xl">
  <Link href={filterClientId ? `/clients/${filterClientId}` : "/dashboard"} className="text-sm text-[var(--blue)]">← {filterClientId ? "ملف العميل" : "لوحة التحكم"}</Link>
- <header className="mt-4"><p className="text-sm text-slate-500">القسم القانوني</p><h1 className="mt-1 text-3xl font-bold text-[var(--navy)]">القضايا والجلسات</h1><Link href="/legal/portals" className="mt-3 inline-block text-sm font-semibold text-[var(--blue)]">البوابات الرسمية والمصادر القانونية ←</Link><p className="mt-2 text-sm text-slate-500">{selectedClient[0] ? `ملفات القضايا الخاصة بـ${selectedClient[0].name}` : "ملفات القضايا، المحاكم والدوائر، المحامي المسؤول، ومواعيد الجلسات القادمة."}</p></header>
+ <header className="mt-4"><p className="text-sm text-slate-500">القسم القانوني</p><h1 className="mt-1 text-3xl font-bold text-[var(--navy)]">القضايا والجلسات</h1><p className="mt-2 text-sm text-slate-500">{selectedClient[0] ? `ملفات القضايا الخاصة بـ${selectedClient[0].name}` : "ملفات القضايا، المحاكم والدوائر، المحامي المسؤول، ومواعيد الجلسات القادمة."}</p></header>
  {query.created&&<p role="status" aria-live="polite" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">تم تسجيل القضية بنجاح.</p>}
  {query.error&&<p role="alert" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">تعذر حفظ البيانات. راجع الحقول المطلوبة.</p>}
  {session.permissions.has("legal.cases.create")&&<section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-bold text-[var(--navy)]">فتح ملف قضية</h2>

@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@platform/db/client";
-import { clientUsers, legalCases, legalHearings, legalCaseDocuments, documents, documentVersions } from "@platform/db/schema";
+import { clientUsers, legalCases, legalHearings } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { getClientSession } from "@/lib/auth";
 import { getNextVisibleHearingDate } from "@/lib/legal-portal";
@@ -29,7 +29,6 @@ export default async function PortalCasesPage() {
       caseNumber: legalCases.caseNumber,
       caseYear: legalCases.caseYear,
       subject: legalCases.subject,
-      sourceReference: legalCases.sourceReference,
       status: legalCases.status,
     })
       .from(legalCases)
@@ -64,41 +63,6 @@ export default async function PortalCasesPage() {
       )
     : [];
 
-  const caseDocuments = ids.length
-    ? await withTenantScope(db, { userType: "client", clientId: session.clientId }, (tx) =>
-        tx.select({
-          caseId: legalCaseDocuments.caseId,
-          title: documents.title,
-          category: documents.category,
-          versionId: documentVersions.id,
-          originalName: documentVersions.originalName,
-          versionNo: documentVersions.versionNo,
-        })
-          .from(legalCaseDocuments)
-          .innerJoin(legalCases, eq(legalCases.id, legalCaseDocuments.caseId))
-          .innerJoin(documents, eq(documents.id, legalCaseDocuments.documentId))
-          .innerJoin(documentVersions, eq(documents.currentVersionId, documentVersions.id))
-          .where(and(
-            eq(legalCaseDocuments.clientId, session.clientId),
-            eq(legalCaseDocuments.clientVisible, true),
-            eq(legalCases.clientVisible, true),
-            eq(documents.visibility, "client"),
-            eq(documents.confidentiality, "normal"),
-            isNull(documents.deletedAt),
-            inArray(legalCaseDocuments.caseId, ids),
-          ))
-          .orderBy(desc(documents.updatedAt))
-          .limit(300),
-      )
-    : [];
-
-  const documentsByCase = new Map<string, typeof caseDocuments>();
-  for (const document of caseDocuments) {
-    const existing = documentsByCase.get(document.caseId);
-    if (existing) existing.push(document);
-    else documentsByCase.set(document.caseId, [document]);
-  }
-
   const hearingsByCase = new Map<string, typeof hearings>();
   for (const hearing of hearings) {
     const existing = hearingsByCase.get(hearing.caseId);
@@ -112,8 +76,6 @@ export default async function PortalCasesPage() {
     month: "2-digit",
     day: "2-digit",
   }).format(new Date());
-
-  const safeExternalUrl=(value:string|null|undefined)=>{if(!value)return null;try{const url=new URL(value);return url.protocol==="https:"||url.protocol==="http:"?url.toString():null;}catch{return null;}};
 
   const labels: Record<string, string> = {
     open: "منظورة",
@@ -140,14 +102,13 @@ export default async function PortalCasesPage() {
             </p>
           ) : rows.map((c) => {
             const caseHearings = hearingsByCase.get(c.id) ?? [];
-            const publishedDocuments = documentsByCase.get(c.id) ?? [];
             const nextPublishedHearing = getNextVisibleHearingDate(c.id, caseHearings, today);
             return (
               <article key={c.id} className="rounded-2xl border border-slate-200 bg-white p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="font-mono text-xs text-slate-400">{c.caseNo}</p>
-                    <h2 className="mt-1 font-bold text-[var(--navy)]">{c.subject}</h2>{safeExternalUrl(c.sourceReference)?<a href={safeExternalUrl(c.sourceReference)!} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-xs text-[var(--blue)] underline">فتح مرجع القضية الخارجي</a>:null}
+                    <h2 className="mt-1 font-bold text-[var(--navy)]">{c.subject}</h2>
                     <p className="mt-1 text-sm text-slate-500">
                       {c.caseType} · {c.court} · {c.caseNumber || "—"}/{c.caseYear || "—"}
                     </p>
@@ -157,18 +118,6 @@ export default async function PortalCasesPage() {
                 <p className="mt-3 text-sm text-slate-600">
                   الجلسة القادمة: {nextPublishedHearing || "لا يوجد موعد منشور"}
                 </p>
-                {publishedDocuments.length > 0 ? (
-                  <div className="mt-3 border-t border-slate-100 pt-3">
-                    <h3 className="text-sm font-semibold">مستندات القضية المنشورة</h3>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {publishedDocuments.map((document) => (
-                        <Link key={document.versionId} href={"/api/files/" + document.versionId} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-[var(--blue)]">
-                          {document.title} · تنزيل
-                        </Link>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
                 <div className="mt-3 border-t border-slate-100 pt-3">
                   <h3 className="text-sm font-semibold">الجلسات المنشورة</h3>
                   {caseHearings.length === 0 ? (
