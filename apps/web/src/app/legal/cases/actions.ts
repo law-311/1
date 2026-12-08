@@ -308,6 +308,17 @@ export async function setLegalCaseVisibility(formData: FormData) {
           after: { clientVisible: false, reason: "parent_case_unpublished" },
         })));
       }
+      const hiddenEvents = await tx.update(legalCaseEvents)
+        .set({ clientVisible: false, updatedAt: new Date() })
+        .where(and(eq(legalCaseEvents.caseId, legalCase.id), eq(legalCaseEvents.clientVisible, true)))
+        .returning({ id: legalCaseEvents.id });
+      if (hiddenEvents.length) {
+        await tx.insert(auditLogs).values(hiddenEvents.map((event) => ({
+          actorType: "internal" as const, actorId: session.userId, clientId: legalCase.clientId,
+          entityType: "legal_case_event", entityId: event.id, action: "visibility_change" as const,
+          before: { clientVisible: true }, after: { clientVisible: false, reason: "parent_case_unpublished" },
+        })));
+      }
       const hiddenDocuments = await tx.update(legalCaseDocuments)
         .set({ clientVisible: false, updatedAt: new Date() })
         .where(and(eq(legalCaseDocuments.caseId, legalCase.id), eq(legalCaseDocuments.clientVisible, true)))
