@@ -6,7 +6,7 @@ import { db } from "@platform/db/client";
 import { clientUsers, clientInvoices } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 
-const states: Record<string,string> = { issued:"صادرة", partially_paid:"مدفوعة جزئيًا", paid:"مسددة", overdue:"متأخرة" };
+const states: Record<string,string> = { issued:"صادرة", partially_paid:"مدفوعة جزئيًا", partially_credited:"مخفضة جزئيًا بإشعار دائن", credited:"مغطاة بإشعار دائن", settled:"مسواة", paid:"مسددة", overdue:"متأخرة" };
 const money = (value: string | number) => { const [whole, fraction = ""] = String(value).split("."); return `${whole}.${fraction.padEnd(4,"0").slice(0,4)}`; };
 
 export default async function PortalInvoicesPage() {
