@@ -459,6 +459,7 @@ export const legalCaseEvents = pgTable("legal_case_events", {
   index("legal_case_events_case_date_idx").on(t.caseId,t.eventDate),
   check("legal_case_events_type_check",sql`${t.eventType} IN ('filing','deadline','correspondence','document_review','enforcement','internal_note','other')`),
   check("legal_case_events_status_check",sql`(${t.status} IN ('planned','cancelled') AND ${t.completedBy} IS NULL AND ${t.completedAt} IS NULL) OR (${t.status}='completed' AND ${t.completedBy} IS NOT NULL AND ${t.completedAt} IS NOT NULL)`),
+  check("legal_case_events_visibility_check",sql`${t.clientVisible}=false OR ${t.eventType}<>'internal_note'`),
   check("legal_case_events_dates_check",sql`${t.dueDate} IS NULL OR ${t.dueDate}>=${t.eventDate}`),
 ]);
 export const clientFiscalYears = pgTable("client_fiscal_years", {
