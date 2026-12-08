@@ -10,7 +10,7 @@ import { db } from "@platform/db/client";
 import {
   auditLogs, clientAccountingParties, clientAccountingAccountMappings, clientChartAccounts,
   clientFiscalYears, clientInventoryItems, clientInventoryMovements, clientJournalEntries,
-  clientJournalLines, clientPurchaseInvoices, clientPurchaseInvoiceLines,
+  clientJournalLines, clientPurchaseInvoices, clientPurchaseInvoiceLines, clientPurchaseInvoicePayments,
 } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { getInternalSession } from "@/lib/auth";
@@ -179,4 +179,87 @@ export async function postPurchaseInvoice(form:FormData){
   revalidatePath("/accounting/journals"); revalidatePath("/accounting/reports/general-ledger");
   revalidatePath("/accounting/reports/trial-balance"); revalidatePath("/accounting/reports/balance-sheet");
   redirect("/accounting/purchases?posted=1");
+}
+
+
+export async function recordPurchasePayment(form:FormData){
+  const session=await getInternalSession();
+  if(!session) redirect("/login");
+  requirePermission(session,"acc.purchases.manage");
+  requirePermission(session,"acc.entries.post");
+  if(!db) throw new Error("قاعدة البيانات غير متاحة");
+  const parsed=z.object({
+    invoiceId:uuid,paymentDate:isoDate,amount:z.string().regex(/^\\d{1,16}(?:\\.\\d{1,4})?$/),
+    method:z.enum(["cash","bank_transfer","card","cheque","other"]),reference:z.string().trim().max(180).optional(),
+  }).safeParse({
+    invoiceId:field(form,"invoiceId"),paymentDate:field(form,"paymentDate"),amount:field(form,"amount"),
+    method:field(form,"method"),reference:field(form,"reference")||undefined,
+  });
+  if(!parsed.success) redirect("/accounting/purchases?error=payment-validation");
+  const amount=toUnits(parsed.data.amount);
+  if(amount<=0n) redirect("/accounting/purchases?error=payment-validation");
+  const paymentId=randomUUID();
+  await withTenantScope(db,{userType:"internal"},async(tx)=>{
+    const [invoice]=await tx.select().from(clientPurchaseInvoices).where(eq(clientPurchaseInvoices.id,parsed.data.invoiceId)).limit(1).for("update");
+    if(!invoice||!["posted","partially_paid"].includes(invoice.status)) throw new Error("لا يمكن تسجيل دفعة على فاتورة مشتريات غير مرحلة أو مسددة");
+    if(parsed.data.paymentDate<invoice.invoiceDate) throw new Error("تاريخ السداد لا يمكن أن يسبق تاريخ فاتورة المورد");
+    const payments=await tx.select({amount:clientPurchaseInvoicePayments.amount}).from(clientPurchaseInvoicePayments)
+      .where(and(eq(clientPurchaseInvoicePayments.invoiceId,invoice.id),eq(clientPurchaseInvoicePayments.status,"confirmed")));
+    const paid=payments.reduce((sum,row)=>sum+toUnits(String(row.amount)),0n);
+    const outstanding=toUnits(String(invoice.totalAmount))-paid;
+    if(amount>outstanding) throw new Error("قيمة السداد أكبر من مستحق المورد");
+    const mappingRows=await tx.select({type:clientAccountingAccountMappings.mappingType,accountId:clientAccountingAccountMappings.accountId})
+      .from(clientAccountingAccountMappings).where(eq(clientAccountingAccountMappings.clientId,invoice.clientId));
+    const mapping=new Map(mappingRows.map(row=>[row.type,row.accountId]));
+    const payableAccount=mapping.get("accounts_payable");
+    const paymentAccount=mapping.get("payment_"+parsed.data.method);
+    if(!payableAccount||!paymentAccount||payableAccount===paymentAccount) throw new Error("يجب إعداد حساب الموردين وحساب وسيلة السداد المختارة");
+    const accountIds=[payableAccount,paymentAccount];
+    const accountRows=await tx.select({id:clientChartAccounts.id,type:clientChartAccounts.accountType,active:clientChartAccounts.isActive,postable:clientChartAccounts.isPostable})
+      .from(clientChartAccounts).where(and(eq(clientChartAccounts.clientId,invoice.clientId),inArray(clientChartAccounts.id,accountIds)));
+    const accountMap=new Map(accountRows.map(row=>[row.id,row]));
+    if(accountRows.length!==2||
+      !accountMap.get(payableAccount)?.active||!accountMap.get(payableAccount)?.postable||accountMap.get(payableAccount)?.type!=="liability"||
+      !accountMap.get(paymentAccount)?.active||!accountMap.get(paymentAccount)?.postable||accountMap.get(paymentAccount)?.type!=="asset"){
+      throw new Error("حسابات المورد أو وسيلة السداد غير صالحة");
+    }
+    const [year]=await tx.select().from(clientFiscalYears).where(and(
+      eq(clientFiscalYears.clientId,invoice.clientId),eq(clientFiscalYears.status,"open"),
+      lte(clientFiscalYears.startDate,parsed.data.paymentDate),gte(clientFiscalYears.endDate,parsed.data.paymentDate),
+    )).limit(1).for("update");
+    if(!year) throw new Error("لا توجد سنة مالية مفتوحة تغطي تاريخ السداد");
+    await tx.insert(clientPurchaseInvoicePayments).values({
+      id:paymentId,invoiceId:invoice.id,clientId:invoice.clientId,paymentDate:parsed.data.paymentDate,
+      amount:fromUnits(amount),currencyCode:invoice.currencyCode,method:parsed.data.method,
+      reference:parsed.data.reference??null,status:"confirmed",recordedBy:session.userId,
+    });
+    const entryId=randomUUID(),entryNo=`${year.code}-${String(year.nextEntryNumber).padStart(6,"0")}`;
+    await tx.update(clientFiscalYears).set({nextEntryNumber:year.nextEntryNumber+1,updatedAt:new Date()}).where(eq(clientFiscalYears.id,year.id));
+    await tx.insert(clientJournalEntries).values({
+      id:entryId,clientId:invoice.clientId,fiscalYearId:year.id,entryNo,entryDate:parsed.data.paymentDate,
+      description:"سداد فاتورة مورد "+invoice.invoiceNo,currencyCode:invoice.currencyCode,
+      status:"draft",sourceType:"client_purchase_payment",sourceId:paymentId,createdBy:session.userId,
+    });
+    await tx.insert(clientJournalLines).values([
+      {entryId,clientId:invoice.clientId,accountId:payableAccount,lineNo:1,description:"تخفيض مستحقات المورد",debit:fromUnits(amount),credit:"0"},
+      {entryId,clientId:invoice.clientId,accountId:paymentAccount,lineNo:2,description:"إثبات السداد",debit:"0",credit:fromUnits(amount)},
+    ]);
+    await tx.update(clientJournalEntries).set({status:"posted",postedBy:session.userId,postedAt:new Date(),updatedAt:new Date()})
+      .where(eq(clientJournalEntries.id,entryId));
+    const nextStatus=amount===outstanding?"paid":"partially_paid";
+    await tx.update(clientPurchaseInvoices).set({status:nextStatus,updatedAt:new Date()})
+      .where(eq(clientPurchaseInvoices.id,invoice.id));
+    await tx.insert(auditLogs).values({
+      actorType:"internal",actorId:session.userId,clientId:invoice.clientId,entityType:"client_journal_entry",
+      entityId:entryId,action:"purchase_payment_posting",after:{entryNo,purchaseInvoiceId:invoice.id,paymentId,currencyCode:invoice.currencyCode,amount:fromUnits(amount)},
+    });
+    await tx.insert(auditLogs).values({
+      actorType:"internal",actorId:session.userId,clientId:invoice.clientId,entityType:"client_purchase_invoice",
+      entityId:invoice.id,action:"payment",before:{status:invoice.status},after:{status:nextStatus,paid:fromUnits(paid+amount),outstanding:fromUnits(outstanding-amount)},
+    });
+  });
+  revalidatePath("/accounting/purchases"); revalidatePath("/accounting/journals");
+  revalidatePath("/accounting/reports/general-ledger"); revalidatePath("/accounting/reports/trial-balance");
+  revalidatePath("/accounting/reports/balance-sheet");
+  redirect("/accounting/purchases?payment=1");
 }
