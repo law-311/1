@@ -104,3 +104,13 @@ REVOKE ALL PRIVILEGES ON TABLE public.client_purchase_invoices,public.client_pur
 CREATE UNIQUE INDEX client_journal_entries_purchase_invoice_source_unique
   ON public.client_journal_entries(source_id)
   WHERE source_type='client_purchase_invoice' AND source_id IS NOT NULL;
+
+INSERT INTO public.permissions (code,module,action,name_ar,description)
+VALUES ('acc.purchases.manage','acc','purchases.manage','إدارة فواتير المشتريات واستلام المخزون','إنشاء ومراجعة وترحيل فواتير الموردين وحركات الاستلام')
+ON CONFLICT (code) DO UPDATE SET
+  module=EXCLUDED.module, action=EXCLUDED.action, name_ar=EXCLUDED.name_ar, description=EXCLUDED.description;
+INSERT INTO public.role_permissions (role_id,permission_id)
+SELECT r.id,p.id
+FROM public.roles r CROSS JOIN public.permissions p
+WHERE r.code IN ('super_admin','accountant') AND p.code='acc.purchases.manage'
+ON CONFLICT DO NOTHING;
