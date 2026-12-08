@@ -25,12 +25,15 @@ export async function saveAccountingMappings(form:FormData){
     clientId:uuid,
     receivable:uuid,sales_revenue:uuid,output_tax:uuid.optional(),
     payment_cash:uuid.optional(),payment_bank_transfer:uuid.optional(),payment_card:uuid.optional(),
-    payment_cheque:uuid.optional(),payment_other:uuid.optional(),\n    inventory_asset:uuid.optional(),inventory_offset:uuid.optional(),cost_of_goods_sold:uuid.optional(),inventory_adjustment:uuid.optional(),
+    payment_cheque:uuid.optional(),payment_other:uuid.optional(),
+    inventory_asset:uuid.optional(),inventory_offset:uuid.optional(),cost_of_goods_sold:uuid.optional(),inventory_adjustment:uuid.optional(),
   }).safeParse({
     clientId:field(form,"clientId"),receivable:field(form,"receivable"),sales_revenue:field(form,"sales_revenue"),
     output_tax:field(form,"output_tax")||undefined,payment_cash:field(form,"payment_cash")||undefined,
     payment_bank_transfer:field(form,"payment_bank_transfer")||undefined,payment_card:field(form,"payment_card")||undefined,
-    payment_cheque:field(form,"payment_cheque")||undefined,payment_other:field(form,"payment_other")||undefined,\n    inventory_asset:field(form,"inventory_asset")||undefined,inventory_offset:field(form,"inventory_offset")||undefined,\n    cost_of_goods_sold:field(form,"cost_of_goods_sold")||undefined,inventory_adjustment:field(form,"inventory_adjustment")||undefined,
+    payment_cheque:field(form,"payment_cheque")||undefined,payment_other:field(form,"payment_other")||undefined,
+    inventory_asset:field(form,"inventory_asset")||undefined,inventory_offset:field(form,"inventory_offset")||undefined,
+    cost_of_goods_sold:field(form,"cost_of_goods_sold")||undefined,inventory_adjustment:field(form,"inventory_adjustment")||undefined,
   });
   if(!parsed.success) redirect("/accounting/mappings?error=validation");
   const data=parsed.data;
