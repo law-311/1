@@ -14,7 +14,7 @@ export default async function OfficeCalendarPage(){
   const session=await getInternalSession();
   if(!session) redirect("/login?login=expired");
   const canLegal=session.permissions.has("legal.cases.view")||session.permissions.has("legal.hearings.manage");
-  const canTax=session.permissions.has("tax.files.view")||session.permissions.has("tax.obligations.manage");
+  const canTax=session.permissions.has("tax.obligations.manage");
   if(!canLegal&&!canTax) redirect("/dashboard");
   if(!db) throw new Error("قاعدة البيانات غير متاحة");
   const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -44,7 +44,7 @@ export default async function OfficeCalendarPage(){
       status:hearingStates[row.outcome]||row.outcome,href:"/legal/cases/"+row.caseId})),
     ...obligations.map(row=>({id:"tax-"+row.id,date:row.date,kind:"tax",title:taxTypes[row.type]||row.type,client:row.clientName,
       detail:"الفترة "+row.periodStart+" إلى "+row.periodEnd,status:taxStates[row.status]||row.status,
-      href:"/tax/obligations?clientId="+row.clientId})),
+      href:"/tax/obligations"})),
   ].sort((a,b)=>a.date.localeCompare(b.date));
   const daysAway=(date:string)=>Math.round((new Date(date+"T00:00:00.000Z").getTime()-new Date(today+"T00:00:00.000Z").getTime())/86400000);
   return <main dir="rtl" className="min-h-screen px-4 py-8 sm:px-6"><div className="mx-auto max-w-6xl">
