@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { notFound,redirect } from "next/navigation";
-import { desc,eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "@platform/db/client";
-import { clients,legalCases,legalHearings,users } from "@platform/db/schema";
+import { clients,legalCases,legalHearings,legalCaseDocuments,documents,documentVersions,users } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { getInternalSession } from "@/lib/auth";
-import { addLegalHearing,closeLegalCase,setLegalCaseVisibility,setLegalHearingVisibility } from "../actions";
+import { addLegalHearing,closeLegalCase,setLegalCaseVisibility,setLegalHearingVisibility,attachLegalCaseDocument,setLegalCaseDocumentVisibility } from "../actions";
 
 const safeExternalUrl=(value:string|null|undefined)=>{if(!value)return null;try{const url=new URL(value);return url.protocol==="https:"||url.protocol==="http:"?url.toString():null;}catch{return null;}};
 const outcomeLabels:Record<string,string>={scheduled:"محددة",adjourned:"تأجيل",reserved:"حجز للحكم",judgment:"حكم",struck_out:"شطب",attendance_proved:"إثبات حضور",other:"أخرى"};
@@ -22,10 +22,12 @@ export default async function LegalCaseDetails({params,searchParams}:{params:Pro
  }).from(legalCases).innerJoin(clients,eq(legalCases.clientId,clients.id)).leftJoin(users,eq(legalCases.assignedLawyerId,users.id))
  .where(eq(legalCases.id,id)).limit(1));
  if(!c) notFound();
- const [hearings,employees]=await withTenantScope(db,{userType:"internal"},tx=>Promise.all([
+ const [hearings,employees,linkedDocuments,availableDocuments]=await withTenantScope(db,{userType:"internal"},tx=>Promise.all([
   tx.select({id:legalHearings.id,hearingDate:legalHearings.hearingDate,hearingTime:legalHearings.hearingTime,court:legalHearings.court,circuit:legalHearings.circuit,judge:legalHearings.judge,purpose:legalHearings.purpose,outcome:legalHearings.outcome,nextAction:legalHearings.nextAction,sourceReference:legalHearings.sourceReference,notes:legalHearings.notes,clientVisible:legalHearings.clientVisible,attendee:users.fullName})
    .from(legalHearings).leftJoin(users,eq(legalHearings.attendedBy,users.id)).where(eq(legalHearings.caseId,id)).orderBy(desc(legalHearings.hearingDate)),
   tx.select({id:users.id,name:users.fullName}).from(users).where(eq(users.status,"active")).orderBy(users.fullName).limit(300),
+  tx.select({linkId:legalCaseDocuments.id,documentId:documents.id,title:documents.title,category:documents.category,visible:legalCaseDocuments.clientVisible,visibility:documents.visibility,confidentiality:documents.confidentiality,versionId:documentVersions.id,originalName:documentVersions.originalName,versionNo:documentVersions.versionNo}).from(legalCaseDocuments).innerJoin(documents,eq(legalCaseDocuments.documentId,documents.id)).innerJoin(documentVersions,eq(documents.currentVersionId,documentVersions.id)).where(and(eq(legalCaseDocuments.caseId,id),eq(legalCaseDocuments.clientId,c.clientId),isNull(documents.deletedAt))),
+  tx.select({id:documents.id,title:documents.title,category:documents.category}).from(documents).innerJoin(documentVersions,eq(documents.currentVersionId,documentVersions.id)).where(and(eq(documents.clientId,c.clientId),isNull(documents.deletedAt))).orderBy(desc(documents.updatedAt)).limit(500),
  ]));
  const q=await searchParams;
  const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
