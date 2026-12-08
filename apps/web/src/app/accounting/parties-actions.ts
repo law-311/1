@@ -196,10 +196,10 @@ export async function recordInventoryMovement(form: FormData) {
       .where(eq(clientJournalEntries.id,entryId));
     await tx.insert(auditLogs).values({
       actorType:"internal",actorId:session.userId,clientId:item.clientId,entityType:"client_journal_entry",entityId:entryId,
-      action:"inventory_movement_posting",after:{entryNo,inventoryMovementId:id,currencyCode:item.currencyCode,value:amount,status:"posted"},
+      action: "create",after:{entryNo,inventoryMovementId:id,currencyCode:item.currencyCode,value:amount,status:"posted"},
     });
     await tx.insert(auditLogs).values({
-      actorType:"internal",actorId:session.userId,clientId:item.clientId,entityType:"client_inventory_movement",entityId:id,action:"record",
+      actorType:"internal",actorId:session.userId,clientId:item.clientId,entityType:"client_inventory_movement",entityId:id,action: "create",
       after:{itemId:item.id,movementType:data.movementType,quantity:fromUnits(quantity),unitCost:fromUnits(unitCost),onHandAfter:fromUnits(onHand+delta)},
     });
   });
