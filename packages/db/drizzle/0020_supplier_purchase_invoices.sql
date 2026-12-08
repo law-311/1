@@ -114,3 +114,49 @@ SELECT r.id,p.id
 FROM public.roles r CROSS JOIN public.permissions p
 WHERE r.code IN ('super_admin','accountant') AND p.code='acc.purchases.manage'
 ON CONFLICT DO NOTHING;
+
+CREATE FUNCTION public.validate_client_purchase_supplier()
+RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $$
+DECLARE supplier_type text; supplier_status text;
+BEGIN
+  SELECT party_type,status INTO supplier_type,supplier_status
+  FROM public.client_accounting_parties
+  WHERE id=NEW.supplier_id AND client_id=NEW.client_id;
+  IF NOT FOUND OR supplier_status IS DISTINCT FROM 'active' OR supplier_type NOT IN ('supplier','both') THEN
+    RAISE EXCEPTION USING ERRCODE='23514', MESSAGE='Purchase invoice supplier must be an active supplier belonging to the same client.';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER client_purchase_invoices_supplier_validate
+BEFORE INSERT OR UPDATE OF supplier_id,client_id ON public.client_purchase_invoices
+FOR EACH ROW EXECUTE FUNCTION public.validate_client_purchase_supplier();
+
+CREATE FUNCTION public.validate_client_purchase_invoice_line()
+RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $$
+DECLARE invoice_currency varchar(3); item_currency varchar(3); expected_subtotal numeric(20,4); expected_tax numeric(20,4);
+BEGIN
+  SELECT i.currency_code,p.currency_code
+    INTO invoice_currency,item_currency
+  FROM public.client_purchase_invoices i
+  JOIN public.client_inventory_items p ON p.id=NEW.item_id AND p.client_id=NEW.client_id
+  WHERE i.id=NEW.invoice_id AND i.client_id=NEW.client_id;
+  IF NOT FOUND OR invoice_currency IS DISTINCT FROM item_currency THEN
+    RAISE EXCEPTION USING ERRCODE='23514', MESSAGE='Purchase invoice and inventory item must belong to the same client and currency.';
+  END IF;
+  expected_subtotal:=round(NEW.quantity*NEW.unit_cost,4);
+  expected_tax:=round(expected_subtotal*NEW.tax_rate/100,4);
+  IF NEW.line_subtotal IS DISTINCT FROM expected_subtotal OR NEW.tax_amount IS DISTINCT FROM expected_tax OR
+     NEW.line_total IS DISTINCT FROM expected_subtotal+expected_tax THEN
+    RAISE EXCEPTION USING ERRCODE='23514', MESSAGE='Purchase invoice line totals do not match quantity, cost and tax rate.';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER client_purchase_invoice_lines_validate
+BEFORE INSERT OR UPDATE ON public.client_purchase_invoice_lines
+FOR EACH ROW EXECUTE FUNCTION public.validate_client_purchase_invoice_line();
