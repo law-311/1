@@ -29,6 +29,7 @@ export default async function PortalCasesPage() {
       caseNumber: legalCases.caseNumber,
       caseYear: legalCases.caseYear,
       subject: legalCases.subject,
+      sourceReference: legalCases.sourceReference,
       status: legalCases.status,
     })
       .from(legalCases)
@@ -77,6 +78,8 @@ export default async function PortalCasesPage() {
     day: "2-digit",
   }).format(new Date());
 
+  const safeExternalUrl=(value:string|null|undefined)=>{if(!value)return null;try{const url=new URL(value);return url.protocol==="https:"||url.protocol==="http:"?url.toString():null;}catch{return null;}};
+
   const labels: Record<string, string> = {
     open: "منظورة",
     suspended: "موقوفة",
@@ -108,7 +111,7 @@ export default async function PortalCasesPage() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="font-mono text-xs text-slate-400">{c.caseNo}</p>
-                    <h2 className="mt-1 font-bold text-[var(--navy)]">{c.subject}</h2>
+                    <h2 className="mt-1 font-bold text-[var(--navy)]">{c.subject}</h2>{safeExternalUrl(c.sourceReference)?<a href={safeExternalUrl(c.sourceReference)!} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-xs text-[var(--blue)] underline">فتح مرجع القضية الخارجي</a>:null}
                     <p className="mt-1 text-sm text-slate-500">
                       {c.caseType} · {c.court} · {c.caseNumber || "—"}/{c.caseYear || "—"}
                     </p>
