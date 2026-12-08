@@ -125,7 +125,7 @@ export async function publishAccountingReport(form:FormData){
     });
     await tx.insert(auditLogs).values({
       actorType:"internal",actorId:session.userId,clientId:data.clientId,entityType:"client_accounting_report_snapshot",
-      entityId:snapshotId,action:"publish",after:{reportType:data.reportType,currencyCode:data.currencyCode,fiscalYearId:year.id,status:"published"},
+      entityId:snapshotId,action: "approve",after:{reportType:data.reportType,currencyCode:data.currencyCode,fiscalYearId:year.id,status:"published"},
     });
   });
   revalidatePath("/accounting/publications");revalidatePath("/portal/financial-reports");
