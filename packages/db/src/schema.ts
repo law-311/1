@@ -1054,7 +1054,7 @@ export const clientAccountingAccountMappings = pgTable("client_accounting_accoun
 ]);
 `),
  check("client_purchase_returns_amounts_check",sql`${t.subtotal}>0 AND ${t.taxAmount}>=0 AND ${t.totalAmount}=${t.subtotal}+${t.taxAmount}`),
- check("client_purchase_returns_status_check",sql`((${t.status}='draft' AND ${t.postedBy} IS NULL AND ${t.postedAt} IS NULL) OR (${t.status}='posted' AND ${t.postedBy} IS NOT NULL AND ${t.postedAt} IS NOT NULL))`),
+ check("client_purchase_returns_status_check",sql`((${t.status} IN ('draft','cancelled') AND ${t.postedBy} IS NULL AND ${t.postedAt} IS NULL) OR (${t.status}='posted' AND ${t.postedBy} IS NOT NULL AND ${t.postedAt} IS NOT NULL))`),
 ]);
 
 export const clientPurchaseReturnLines = pgTable("client_purchase_return_lines", {
