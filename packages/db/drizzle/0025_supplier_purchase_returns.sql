@@ -36,7 +36,7 @@ CREATE TABLE public.client_purchase_returns (
   CONSTRAINT client_purchase_returns_supplier_fk FOREIGN KEY(supplier_id,client_id)
     REFERENCES public.client_accounting_parties(id,client_id) ON DELETE RESTRICT,
   CONSTRAINT client_purchase_returns_status_check CHECK(
-    (status='draft' AND posted_by IS NULL AND posted_at IS NULL) OR
+    (status IN ('draft','cancelled') AND posted_by IS NULL AND posted_at IS NULL) OR
     (status='posted' AND posted_by IS NOT NULL AND posted_at IS NOT NULL)
   )
 );
