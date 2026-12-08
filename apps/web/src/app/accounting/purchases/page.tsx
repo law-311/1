@@ -62,7 +62,25 @@ export default async function PurchasesPage({searchParams}:{searchParams:Promise
         <button className="rounded-xl bg-[var(--navy)] px-6 py-3 font-bold text-white">حفظ مسودة المشتريات</button>
       </form>:<p className="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">يلزم إنشاء مورد وصنف مخزون واحد على الأقل لهذا العميل قبل تسجيل فاتورة المشتريات.</p>}
     </section>
-    <section className="mt-5 overflow-hidden rounded-2xl border bg-white"><div className="border-b p-4 font-bold">سجل فواتير المشتريات</div>{invoices.length?<div className="overflow-x-auto"><table className="w-full min-w-[850px] text-right text-sm"><thead className="bg-slate-50"><tr><th className="p-3">رقم الفاتورة</th><th className="p-3">فاتورة المورد</th><th className="p-3">المورد</th><th className="p-3">التاريخ</th><th className="p-3">الإجمالي</th><th className="p-3">الحالة</th><th className="p-3">الإجراء</th></tr></thead><tbody>{invoices.map(invoice=><tr key={invoice.id} className="border-t"><td className="p-3 font-mono">{invoice.invoiceNo}</td><td className="p-3">{invoice.supplierInvoiceNo||"—"}</td><td className="p-3">{invoice.supplierName}</td><td className="p-3">{invoice.invoiceDate}</td><td className="p-3">{money(invoice.total)} {invoice.currency}</td><td className="p-3">{states[invoice.status]||invoice.status}</td><td className="p-3">{invoice.status==="draft"&&session.permissions.has("acc.entries.post")&&session.permissions.has("acc.inventory.manage")?<form action={postPurchaseInvoice}><input type="hidden" name="invoiceId" value={invoice.id}/><button className="rounded-lg bg-[var(--navy)] px-3 py-2 text-xs font-semibold text-white">مراجعة وترحيل</button></form>:invoice.status==="posted"?"تم الترحيل":"—"}</td></tr>)}</tbody></table></div>:<p className="p-6 text-center text-sm text-slate-500">لا توجد فواتير مشتريات مسجلة.</p>}</section>
+    <section className="mt-5 overflow-hidden rounded-2xl border bg-white"><div className="border-b p-4 font-bold">سجل فواتير المشتريات</div>{invoices.length?<div className="overflow-x-auto"><table className="w-full min-w-[850px] text-right text-sm"><thead className="bg-slate-50"><tr><th className="p-3">رقم الفاتورة</th><th className="p-3">فاتورة المورد</th><th className="p-3">المورد</th><th className="p-3">التاريخ</th><th className="p-3">الإجمالي</th><th className="p-3">الحالة</th><th className="p-3">الإجراء</th></tr></thead><tbody>{invoices.map(invoice=>{
+  const invoicePayments=paymentsByInvoice.get(invoice.id)||[];
+  const paid=invoicePayments.reduce((sum,payment)=>sum+units(payment.amount),0n);
+  const outstanding=units(invoice.total)-paid;
+  return <tr key={invoice.id} className="border-t align-top">
+    <td className="p-3 font-mono">{invoice.invoiceNo}</td><td className="p-3">{invoice.supplierInvoiceNo||"—"}</td><td className="p-3">{invoice.supplierName}</td><td className="p-3">{invoice.invoiceDate}</td>
+    <td className="p-3">{money(invoice.total)} {invoice.currency}<p className="mt-1 text-xs text-slate-500">المسدد: {money(paid)} · المتبقي: {money(outstanding)}</p></td>
+    <td className="p-3">{states[invoice.status]||invoice.status}</td>
+    <td className="p-3 space-y-2">
+      {invoice.status==="draft"&&session.permissions.has("acc.entries.post")&&session.permissions.has("acc.inventory.manage")?<form action={postPurchaseInvoice}><input type="hidden" name="invoiceId" value={invoice.id}/><button className="rounded-lg bg-[var(--navy)] px-3 py-2 text-xs font-semibold text-white">مراجعة وترحيل</button></form>:null}
+      {["posted","partially_paid"].includes(invoice.status)&&outstanding>0n?<form action={recordPurchasePayment} className="min-w-[220px] space-y-2">
+        <input type="hidden" name="invoiceId" value={invoice.id}/><input name="paymentDate" type="date" required className="w-full rounded-lg border p-2 text-xs"/>
+        <input name="amount" type="number" min="0.0001" max={money(outstanding)} step="0.0001" required placeholder="مبلغ السداد" className="w-full rounded-lg border p-2 text-xs"/>
+        <select name="method" className="w-full rounded-lg border bg-white p-2 text-xs"><option value="bank_transfer">تحويل بنكي</option><option value="cash">نقدي</option><option value="card">بطاقة</option><option value="cheque">شيك</option><option value="other">أخرى</option></select>
+        <input name="reference" maxLength={180} placeholder="مرجع السداد" className="w-full rounded-lg border p-2 text-xs"/>
+        <button className="w-full rounded-lg border border-[var(--navy)] px-3 py-2 text-xs font-semibold">تسجيل سداد</button></form>:invoice.status==="paid"?"تم السداد بالكامل":null}
+    </td>
+  </tr>;
+})}</tbody></table></div>:<p className="p-6 text-center text-sm text-slate-500">لا توجد فواتير مشتريات مسجلة.</p>}</section>
     </>:null}
   </div></main>;
 }
