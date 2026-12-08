@@ -741,8 +741,8 @@ export const clientInvoices = pgTable("client_invoices", {
   check("client_invoices_currency_check", sql`${t.currencyCode} ~ '^[A-Z]{3}$'`),
   check("client_invoices_dates_check", sql`${t.issueDate} <= ${t.dueDate}`),
   check("client_invoices_amounts_check", sql`${t.subtotal} >= 0 AND ${t.taxAmount} >= 0 AND ${t.totalAmount} = ${t.subtotal} + ${t.taxAmount}`),
-  check("client_invoices_status_check", sql`${t.status} IN ('draft','issued','partially_paid','paid','overdue','cancelled')`),
-  check("client_invoices_visibility_check", sql`(${t.clientVisible} = false) OR (${t.status} IN ('issued','partially_paid','paid','overdue'))`),
+  check("client_invoices_status_check", sql`${t.status} IN ('draft','issued','partially_paid','partially_credited','credited','settled','paid','overdue','cancelled')`),
+  check("client_invoices_visibility_check", sql`(${t.clientVisible} = false) OR (${t.status} IN ('issued','partially_paid','partially_credited','credited','settled','paid','overdue'))`),
 ]);
 
 export const clientInvoiceLines = pgTable("client_invoice_lines", {
@@ -796,6 +796,31 @@ export const clientInvoicePayments = pgTable("client_invoice_payments", {
 ]);
 
 
+export const clientCreditNotes = pgTable("client_credit_notes", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  invoiceId: uuid("invoice_id").notNull(),
+  clientId: uuid("client_id").notNull(),
+  creditNo: text("credit_no").notNull(),
+  issueDate: date("issue_date").notNull(),
+  reason: text("reason").notNull(),
+  subtotal: numeric("subtotal",{precision:20,scale:4}).notNull(),
+  taxAmount: numeric("tax_amount",{precision:20,scale:4}).notNull().default("0"),
+  totalAmount: numeric("total_amount",{precision:20,scale:4}).notNull(),
+  status: text("status").notNull().default("draft"),
+  clientVisible: boolean("client_visible").notNull().default(false),
+  createdBy: uuid("created_by").notNull().references(()=>users.id,{onDelete:"restrict"}),
+  issuedBy: uuid("issued_by").references(()=>users.id,{onDelete:"restrict"}),
+  issuedAt: timestamp("issued_at",{withTimezone:true}),
+  createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+},(t)=>[
+  uniqueIndex("client_credit_notes_client_no_unique").on(t.clientId,t.creditNo),
+  uniqueIndex("client_credit_notes_id_client_unique").on(t.id,t.clientId),
+  foreignKey({name:"client_credit_notes_invoice_fk",columns:[t.invoiceId,t.clientId],foreignColumns:[clientInvoices.id,clientInvoices.clientId]}).onDelete("restrict"),
+  index("client_credit_notes_invoice_date_idx").on(t.invoiceId,t.issueDate),
+  check("client_credit_notes_amounts_check",sql`${t.subtotal}>0 AND ${t.taxAmount}>=0 AND ${t.totalAmount}=${t.subtotal}+${t.taxAmount}`),
+  check("client_credit_notes_status_check",sql`(${t.status}='draft' AND ${t.issuedBy} IS NULL AND ${t.issuedAt} IS NULL AND ${t.clientVisible}=false) OR (${t.status}='issued' AND ${t.issuedBy} IS NOT NULL AND ${t.issuedAt} IS NOT NULL)`),
+]);
 export const clientAccountingParties = pgTable("client_accounting_parties", {
   id: uuid("id").defaultRandom().primaryKey(),
   clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
