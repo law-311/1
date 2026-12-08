@@ -250,7 +250,8 @@ export async function recordPurchasePayment(form:FormData){
     ]);
     await tx.update(clientJournalEntries).set({status:"posted",postedBy:session.userId,postedAt:new Date(),updatedAt:new Date()})
       .where(eq(clientJournalEntries.id,entryId));
-    const remainingAfterPayment=outstanding-amount;\n    const nextStatus=remainingAfterPayment===0n?(returned>0n?"settled":"paid"):returned>0n?"partially_returned":paid+amount>0n?"partially_paid":"posted";
+    const remainingAfterPayment=outstanding-amount;
+    const nextStatus=remainingAfterPayment===0n?(returned>0n?"settled":"paid"):returned>0n?"partially_returned":paid+amount>0n?"partially_paid":"posted";
     await tx.update(clientPurchaseInvoices).set({status:nextStatus,updatedAt:new Date()})
       .where(eq(clientPurchaseInvoices.id,invoice.id));
     await tx.insert(auditLogs).values({
