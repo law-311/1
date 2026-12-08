@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requirePermission } from "@platform/auth/permissions";
 import { db } from "@platform/db/client";
-import { auditLogs, clients, departments, legalCases, legalHearings, legalCaseDocuments, documents, users } from "@platform/db/schema";
+import { auditLogs, clients, departments, legalCases, legalHearings, legalCaseDocuments, legalCaseEvents, documents, users } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { getInternalSession } from "@/lib/auth";
 
@@ -479,4 +479,108 @@ export async function setLegalHearingVisibility(formData: FormData) {
   revalidatePath("/legal/cases");
   revalidatePath("/portal/cases");
   redirect(`/legal/cases/${caseId}?visibility=1`);
+}
+
+export async function createLegalCaseEvent(formData: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "legal.cases.edit");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const parsed = z.object({
+    caseId: z.string().uuid(),
+    eventType: z.enum(["filing","deadline","correspondence","document_review","enforcement","internal_note","other"]),
+    title: z.string().trim().min(3).max(240),
+    details: z.string().trim().max(5000).optional(),
+    eventDate: dateSchema,
+    dueDate: dateSchema.optional(),
+    externalReference: z.string().trim().max(2000).optional(),
+  }).safeParse({
+    caseId: formData.get("caseId"), eventType: formData.get("eventType"),
+    title: formData.get("title"), details: optionalText(formData.get("details")),
+    eventDate: formData.get("eventDate"), dueDate: optionalText(formData.get("dueDate")),
+    externalReference: optionalText(formData.get("externalReference")),
+  });
+  if (!parsed.success) redirect("/legal/cases?error=event-validation");
+  if (parsed.data.dueDate && parsed.data.dueDate < parsed.data.eventDate) {
+    redirect("/legal/cases/" + parsed.data.caseId + "?error=event-date");
+  }
+  const id = randomUUID();
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const [parent] = await tx.select({id:legalCases.id,clientId:legalCases.clientId,status:legalCases.status})
+      .from(legalCases).where(eq(legalCases.id,parsed.data.caseId)).limit(1).for("update");
+    if (!parent || parent.status === "closed") throw new Error("القضية غير موجودة أو مغلقة");
+    await tx.insert(legalCaseEvents).values({
+      id,caseId:parent.id,clientId:parent.clientId,eventType:parsed.data.eventType,
+      title:parsed.data.title,details:parsed.data.details??null,eventDate:parsed.data.eventDate,
+      dueDate:parsed.data.dueDate??null,status:"planned",externalReference:parsed.data.externalReference??null,
+      clientVisible:false,createdBy:session.userId,
+    });
+    await tx.insert(auditLogs).values({
+      actorType:"internal",actorId:session.userId,clientId:parent.clientId,
+      entityType:"legal_case_event",entityId:id,action:"create",
+      after:{caseId:parent.id,eventType:parsed.data.eventType,title:parsed.data.title,eventDate:parsed.data.eventDate,dueDate:parsed.data.dueDate??null,status:"planned"},
+    });
+  });
+  revalidatePath("/legal/cases/"+parsed.data.caseId);
+  revalidatePath("/calendar");
+  redirect("/legal/cases/"+parsed.data.caseId+"?event=created");
+}
+
+export async function completeLegalCaseEvent(formData: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "legal.cases.edit");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const parsed = z.object({eventId:z.string().uuid(),caseId:z.string().uuid()})
+    .safeParse({eventId:formData.get("eventId"),caseId:formData.get("caseId")});
+  if (!parsed.success) redirect("/legal/cases");
+  await withTenantScope(db,{userType:"internal"},async(tx)=>{
+    const [event]=await tx.select().from(legalCaseEvents)
+      .where(and(eq(legalCaseEvents.id,parsed.data.eventId),eq(legalCaseEvents.caseId,parsed.data.caseId)))
+      .limit(1).for("update");
+    if(!event||event.status!=="planned") throw new Error("الإجراء غير موجود أو ليس قيد التنفيذ");
+    await tx.update(legalCaseEvents).set({
+      status:"completed",completedBy:session.userId,completedAt:new Date(),updatedAt:new Date(),
+    }).where(and(eq(legalCaseEvents.id,event.id),eq(legalCaseEvents.status,"planned")));
+    await tx.insert(auditLogs).values({
+      actorType:"internal",actorId:session.userId,clientId:event.clientId,
+      entityType:"legal_case_event",entityId:event.id,action:"complete",
+      before:{status:"planned"},after:{status:"completed",completedBy:session.userId},
+    });
+  });
+  revalidatePath("/legal/cases/"+parsed.data.caseId); revalidatePath("/calendar"); revalidatePath("/portal/cases");
+  redirect("/legal/cases/"+parsed.data.caseId+"?event=completed");
+}
+
+export async function setLegalCaseEventVisibility(formData: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "portal.visibility.toggle");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const parsed=z.object({eventId:z.string().uuid(),caseId:z.string().uuid(),visible:z.enum(["true","false"])})
+    .safeParse({eventId:formData.get("eventId"),caseId:formData.get("caseId"),visible:formData.get("visible")});
+  if(!parsed.success) redirect("/legal/cases");
+  let blocked=false;
+  await withTenantScope(db,{userType:"internal"},async(tx)=>{
+    const [event]=await tx.select().from(legalCaseEvents)
+      .where(and(eq(legalCaseEvents.id,parsed.data.eventId),eq(legalCaseEvents.caseId,parsed.data.caseId)))
+      .limit(1).for("update");
+    if(!event||event.status==="cancelled") throw new Error("الإجراء غير موجود أو ملغى");
+    const visible=parsed.data.visible==="true";
+    if(visible){
+      const [parent]=await tx.select({clientVisible:legalCases.clientVisible})
+        .from(legalCases).where(and(eq(legalCases.id,event.caseId),eq(legalCases.clientId,event.clientId))).limit(1);
+      if(!parent?.clientVisible||event.eventType==="internal_note"){blocked=true;return;}
+    }
+    await tx.update(legalCaseEvents).set({clientVisible:visible,updatedAt:new Date()})
+      .where(and(eq(legalCaseEvents.id,event.id),eq(legalCaseEvents.clientVisible,event.clientVisible)));
+    await tx.insert(auditLogs).values({
+      actorType:"internal",actorId:session.userId,clientId:event.clientId,
+      entityType:"legal_case_event",entityId:event.id,action:"visibility_change",
+      before:{clientVisible:event.clientVisible},after:{clientVisible:visible},
+    });
+  });
+  if(blocked) redirect("/legal/cases/"+parsed.data.caseId+"?error=event-visibility");
+  revalidatePath("/legal/cases/"+parsed.data.caseId); revalidatePath("/portal/cases"); revalidatePath("/calendar");
+  redirect("/legal/cases/"+parsed.data.caseId+"?event=visibility");
 }
