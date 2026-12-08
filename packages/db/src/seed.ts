@@ -96,7 +96,7 @@ const defaultRolePermissions: Array<[string, string[]]> = [
   ["accountant", [
     "clients.view", "clients.view_financials", "contracts.view", "services.view", "acc.coa.manage", "acc.fiscal_years.manage", "acc.opening_balances.manage",
     "acc.entries.view", "acc.entries.create", "acc.entries.review", "acc.entries.post", "acc.entries.reverse",
-    "acc.periods.close", "acc.reports.view", "acc.inventory.manage", "acc.parties.manage", "acc.purchases.manage",
+    "acc.periods.close", "acc.reports.view", "acc.inventory.manage", "acc.parties.manage", "acc.purchases.manage", "acc.reports.publish",
     "tasks.view_assigned", "tasks.edit", "visits.view", "reports.view",
     "reports.create", "billing.invoices.view", "billing.invoices.create", "billing.payments.record",
     "search.global",
