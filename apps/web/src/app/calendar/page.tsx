@@ -19,7 +19,9 @@ export default async function OfficeCalendarPage(){
   if(!db) throw new Error("قاعدة البيانات غير متاحة");
   const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   const horizon=new Date(today+"T00:00:00.000Z");horizon.setUTCDate(horizon.getUTCDate()+90);
-  const end=horizon.toISOString().slice(0,10);\n  const overdueStart=new Date(today+"T00:00:00.000Z");overdueStart.setUTCDate(overdueStart.getUTCDate()-30);\n  const startWindow=overdueStart.toISOString().slice(0,10);
+  const end=horizon.toISOString().slice(0,10);
+  const overdueStart=new Date(today+"T00:00:00.000Z");overdueStart.setUTCDate(overdueStart.getUTCDate()-30);
+  const startWindow=overdueStart.toISOString().slice(0,10);
   const [hearings,obligations]=await withTenantScope(db,{userType:"internal"},async(tx)=>Promise.all([
     canLegal?tx.select({
       id:legalHearings.id,caseId:legalCases.id,caseNo:legalCases.caseNo,subject:legalCases.subject,
