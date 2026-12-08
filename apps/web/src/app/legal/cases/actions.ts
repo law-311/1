@@ -595,3 +595,29 @@ export async function setLegalCaseEventVisibility(formData: FormData) {
   revalidatePath("/legal/cases/"+parsed.data.caseId); revalidatePath("/portal/cases"); revalidatePath("/calendar");
   redirect("/legal/cases/"+parsed.data.caseId+"?event=visibility");
 }
+
+export async function cancelLegalCaseEvent(formData: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "legal.cases.edit");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const parsed=z.object({eventId:z.string().uuid(),caseId:z.string().uuid()})
+    .safeParse({eventId:formData.get("eventId"),caseId:formData.get("caseId")});
+  if(!parsed.success) redirect("/legal/cases");
+  await withTenantScope(db,{userType:"internal"},async(tx)=>{
+    const [event]=await tx.select().from(legalCaseEvents)
+      .where(and(eq(legalCaseEvents.id,parsed.data.eventId),eq(legalCaseEvents.caseId,parsed.data.caseId)))
+      .limit(1).for("update");
+    if(!event||event.status!=="planned") throw new Error("لا يمكن إلغاء إجراء غير مخطط أو غير موجود");
+    await tx.update(legalCaseEvents).set({
+      status:"cancelled",clientVisible:false,updatedAt:new Date(),
+    }).where(and(eq(legalCaseEvents.id,event.id),eq(legalCaseEvents.status,"planned")));
+    await tx.insert(auditLogs).values({
+      actorType:"internal",actorId:session.userId,clientId:event.clientId,
+      entityType:"legal_case_event",entityId:event.id,action:"cancel",
+      before:{status:"planned",clientVisible:event.clientVisible},after:{status:"cancelled",clientVisible:false},
+    });
+  });
+  revalidatePath("/legal/cases/"+parsed.data.caseId); revalidatePath("/portal/cases"); revalidatePath("/calendar");
+  redirect("/legal/cases/"+parsed.data.caseId+"?event=cancelled");
+}
