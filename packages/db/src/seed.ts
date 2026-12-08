@@ -36,6 +36,7 @@ const permissionDefinitions: Array<[string, string]> = [
   ["acc.entries.post", "ترحيل القيود"], ["acc.entries.reverse", "عكس القيود المرحلة"], ["acc.periods.close", "إقفال الفترات المحاسبية"],
   ["acc.reports.view", "عرض التقارير المحاسبية"], ["acc.inventory.manage", "إدارة المخزون"],
   ["acc.parties.manage", "إدارة العملاء والموردين المحاسبيين"],
+  ["acc.purchases.manage", "إدارة فواتير المشتريات واستلام المخزون"],
   ["tax.files.view", "عرض الملفات الضريبية"], ["tax.files.manage", "إدارة الملفات الضريبية"],
   ["tax.returns.prepare", "إعداد الإقرارات"], ["tax.returns.review", "مراجعة الإقرارات"],
   ["tax.returns.submit", "تقديم الإقرارات"], ["tax.obligations.manage", "إدارة الالتزامات الضريبية"],
@@ -94,7 +95,7 @@ const defaultRolePermissions: Array<[string, string[]]> = [
   ["accountant", [
     "clients.view", "clients.view_financials", "contracts.view", "services.view", "acc.coa.manage", "acc.fiscal_years.manage", "acc.opening_balances.manage",
     "acc.entries.view", "acc.entries.create", "acc.entries.review", "acc.entries.post", "acc.entries.reverse",
-    "acc.periods.close", "acc.reports.view", "acc.inventory.manage", "acc.parties.manage",
+    "acc.periods.close", "acc.reports.view", "acc.inventory.manage", "acc.parties.manage", "acc.purchases.manage",
     "tasks.view_assigned", "tasks.edit", "visits.view", "reports.view",
     "reports.create", "billing.invoices.view", "billing.invoices.create", "billing.payments.record",
     "search.global",
