@@ -436,6 +436,31 @@ export const legalCaseDocuments = pgTable("legal_case_documents", {
  foreignKey({name:"legal_case_documents_document_fk",columns:[t.documentId,t.clientId],foreignColumns:[documents.id,documents.clientId]}).onDelete("restrict"),
  index("legal_case_documents_client_case_idx").on(t.clientId,t.caseId),
 ]);
+export const legalCaseEvents = pgTable("legal_case_events", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  caseId: uuid("case_id").notNull(),
+  clientId: uuid("client_id").notNull(),
+  eventType: text("event_type").notNull(),
+  title: text("title").notNull(),
+  details: text("details"),
+  eventDate: date("event_date").notNull(),
+  dueDate: date("due_date"),
+  status: text("status").notNull().default("planned"),
+  externalReference: text("external_reference"),
+  clientVisible: boolean("client_visible").notNull().default(false),
+  createdBy: uuid("created_by").notNull().references(()=>users.id,{onDelete:"restrict"}),
+  completedBy: uuid("completed_by").references(()=>users.id,{onDelete:"restrict"}),
+  completedAt: timestamp("completed_at",{withTimezone:true}),
+  createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+},(t)=>[
+  foreignKey({name:"legal_case_events_case_fk",columns:[t.caseId,t.clientId],foreignColumns:[legalCases.id,legalCases.clientId]}).onDelete("cascade"),
+  index("legal_case_events_client_due_status_idx").on(t.clientId,t.dueDate,t.status),
+  index("legal_case_events_case_date_idx").on(t.caseId,t.eventDate),
+  check("legal_case_events_type_check",sql`${t.eventType} IN ('filing','deadline','correspondence','document_review','enforcement','internal_note','other')`),
+  check("legal_case_events_status_check",sql`(${t.status} IN ('planned','cancelled') AND ${t.completedBy} IS NULL AND ${t.completedAt} IS NULL) OR (${t.status}='completed' AND ${t.completedBy} IS NOT NULL AND ${t.completedAt} IS NOT NULL)`),
+  check("legal_case_events_dates_check",sql`${t.dueDate} IS NULL OR ${t.dueDate}>=${t.eventDate}`),
+]);
 export const clientFiscalYears = pgTable("client_fiscal_years", {
   id: uuid("id").defaultRandom().primaryKey(),
   clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
