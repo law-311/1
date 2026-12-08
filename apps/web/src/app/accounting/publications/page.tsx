@@ -12,7 +12,7 @@ const types:Record<string,string>={trial_balance:"ميزان المراجعة",i
 export default async function AccountingPublicationsPage({searchParams}:{searchParams:Promise<{clientId?:string;published?:string;error?:string}>}){
   const session=await getInternalSession();
   if(!session) redirect("/login?login=expired");
-  if(!session.permissions.has("acc.reports.view")||!session.permissions.has("portal.visibility.toggle")) redirect("/dashboard");
+  if(!session.permissions.has("acc.reports.view")||!session.permissions.has("acc.reports.publish")) redirect("/dashboard");
   if(!db) throw new Error("قاعدة البيانات غير متاحة");
   const raw=await searchParams;
   const clientId=raw.clientId&&uuidPattern.test(raw.clientId)?raw.clientId:"";
