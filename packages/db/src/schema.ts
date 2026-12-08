@@ -905,7 +905,7 @@ export const clientAccountingAccountMappings = pgTable("client_accounting_accoun
     columns: [t.accountId, t.clientId],
     foreignColumns: [clientChartAccounts.id, clientChartAccounts.clientId],
   }).onDelete("restrict"),
-  check("client_accounting_account_mappings_type_check", sql`${t.mappingType} IN ('receivable','sales_revenue','output_tax','payment_cash','payment_bank_transfer','payment_card','payment_cheque','payment_other','inventory_asset','inventory_offset','cost_of_goods_sold','inventory_adjustment','input_tax','accounts_payable')`),
+  check("client_accounting_account_mappings_mapping_type_check", sql`${t.mappingType} IN ('receivable','sales_revenue','output_tax','payment_cash','payment_bank_transfer','payment_card','payment_cheque','payment_other','inventory_asset','inventory_offset','cost_of_goods_sold','inventory_adjustment','input_tax','accounts_payable')`),
 ]);
 `),
   check("client_purchase_invoices_amounts_check",sql`${t.subtotal} > 0 AND ${t.taxAmount} >= 0 AND ${t.totalAmount} = ${t.subtotal} + ${t.taxAmount}`),
