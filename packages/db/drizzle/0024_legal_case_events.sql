@@ -21,6 +21,7 @@ CREATE TABLE public.legal_case_events (
   CONSTRAINT legal_case_events_case_fk FOREIGN KEY(case_id,client_id)
     REFERENCES public.legal_cases(id,client_id) ON DELETE CASCADE,
   CONSTRAINT legal_case_events_dates_check CHECK(due_date IS NULL OR due_date>=event_date),
+  CONSTRAINT legal_case_events_visibility_check CHECK(NOT client_visible OR event_type<>'internal_note'),
   CONSTRAINT legal_case_events_status_check CHECK(
     (status IN ('planned','cancelled') AND completed_by IS NULL AND completed_at IS NULL) OR
     (status='completed' AND completed_by IS NOT NULL AND completed_at IS NOT NULL)
