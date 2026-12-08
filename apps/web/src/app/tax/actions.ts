@@ -83,7 +83,7 @@ export async function updateTaxObligationStatus(form: FormData) {
     await tx.update(clientTaxObligations).set({ status: parsed.data.status, updatedAt: new Date() }).where(eq(clientTaxObligations.id, row.id));
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId, clientId: row.clientId,
-      entityType: "client_tax_obligation", entityId: row.id, action: "status_change",
+      entityType: "client_tax_obligation", entityId: row.id, action: "update",
       before: { status: row.status }, after: { status: parsed.data.status },
     });
   });
@@ -303,7 +303,7 @@ export async function updateTaxNoticeStatus(form: FormData) {
     await tx.update(clientTaxNotices).set({ status: parsed.data.status, responseNotes: parsed.data.responseNotes ?? row.responseNotes, updatedAt: new Date() }).where(eq(clientTaxNotices.id, row.id));
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId, clientId: row.clientId,
-      entityType: "client_tax_notice", entityId: row.id, action: "status_change",
+      entityType: "client_tax_notice", entityId: row.id, action: "update",
       before: { status: row.status }, after: { status: parsed.data.status },
     });
   });
@@ -327,7 +327,7 @@ export async function publishTaxReturn(form: FormData) {
     }).where(eq(clientTaxReturns.id, row.id));
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId, clientId: row.clientId,
-      entityType: "client_tax_return", entityId: row.id, action: "publish_to_client",
+      entityType: "client_tax_return", entityId: row.id, action: "approve",
       before: { clientVisible: false }, after: { clientVisible: true, status: row.status },
     });
   });
