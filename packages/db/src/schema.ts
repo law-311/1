@@ -910,7 +910,7 @@ export const clientAccountingAccountMappings = pgTable("client_accounting_accoun
 `),
   check("client_purchase_invoices_amounts_check",sql`${t.subtotal} > 0 AND ${t.taxAmount} >= 0 AND ${t.totalAmount} = ${t.subtotal} + ${t.taxAmount}`),
   check("client_purchase_invoices_dates_check",sql`${t.dueDate} IS NULL OR ${t.invoiceDate} <= ${t.dueDate}`),
-  check("client_purchase_invoices_status_check",sql`(${t.status} = 'draft' AND ${t.postedBy} IS NULL AND ${t.postedAt} IS NULL) OR (${t.status} = 'posted' AND ${t.postedBy} IS NOT NULL AND ${t.postedAt} IS NOT NULL)`),
+  check("client_purchase_invoices_status_check",sql`(${t.status} = 'draft' AND ${t.postedBy} IS NULL AND ${t.postedAt} IS NULL) OR (${t.status} IN ('posted','partially_paid','paid') AND ${t.postedBy} IS NOT NULL AND ${t.postedAt} IS NOT NULL)`),
 ]);
 
 export const clientPurchaseInvoiceLines = pgTable("client_purchase_invoice_lines", {
@@ -933,6 +933,70 @@ export const clientPurchaseInvoiceLines = pgTable("client_purchase_invoice_lines
   foreignKey({name:"client_purchase_invoice_lines_item_fk",columns:[t.itemId,t.clientId],foreignColumns:[clientInventoryItems.id,clientInventoryItems.clientId]}).onDelete("restrict"),
   index("client_purchase_invoice_lines_client_item_idx").on(t.clientId,t.itemId),
   check("client_purchase_invoice_lines_values_check",sql`${t.lineNo}>0 AND ${t.quantity}>0 AND ${t.unitCost}>=0 AND ${t.taxRate}>=0 AND ${t.taxRate}<=100 AND ${t.lineSubtotal}>=0 AND ${t.taxAmount}>=0 AND ${t.lineTotal}=${t.lineSubtotal}+${t.taxAmount}`),
+]);
+
+export const clientPurchaseInvoicePayments = pgTable("client_purchase_invoice_payments", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  invoiceId: uuid("invoice_id").notNull(),
+  clientId: uuid("client_id").notNull(),
+  paymentDate: date("payment_date").notNull(),
+  amount: numeric("amount",{precision:20,scale:4}).notNull(),
+  currencyCode: varchar("currency_code",{length:3}).notNull(),
+  method: text("method").notNull(),
+  reference: text("reference"),
+  status: text("status").notNull().default("confirmed"),
+  recordedBy: uuid("recorded_by").notNull().references(()=>users.id,{onDelete:"restrict"}),
+  createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+},(t)=>[
+  foreignKey({name:"client_purchase_invoice_payments_invoice_fk",columns:[t.invoiceId,t.clientId],foreignColumns:[clientPurchaseInvoices.id,clientPurchaseInvoices.clientId]}).onDelete("restrict"),
+  index("client_purchase_invoice_payments_invoice_idx").on(t.invoiceId,t.paymentDate),
+  check("client_purchase_invoice_payments_amount_check",sql`${t.amount}>0`),
+  check("client_purchase_invoice_payments_currency_check",sql`${t.currencyCode} ~ '^[A-Z]{3}
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: uuid("client_id").notNull(),
+  itemId: uuid("item_id").notNull(),
+  movementType: text("movement_type").notNull(),
+  movementDate: date("movement_date").notNull(),
+  quantity: numeric("quantity", { precision: 20, scale: 4 }).notNull(),
+  unitCost: numeric("unit_cost", { precision: 20, scale: 4 }).notNull().default("0"),
+  reference: text("reference"),
+  notes: text("notes"),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  foreignKey({
+    name: "client_inventory_movements_item_fk",
+    columns: [t.itemId, t.clientId],
+    foreignColumns: [clientInventoryItems.id, clientInventoryItems.clientId],
+  }).onDelete("restrict"),
+  index("client_inventory_movements_client_item_date_idx").on(t.clientId, t.itemId, t.movementDate),
+  check("client_inventory_movements_type_check", sql`${t.movementType} IN ('in','out','adjustment')`),
+  check("client_inventory_movements_quantity_check", sql`(${t.movementType} IN ('in','out') AND ${t.quantity} > 0) OR (${t.movementType} = 'adjustment' AND ${t.quantity} <> 0)`),
+  check("client_inventory_movements_cost_check", sql`${t.unitCost} >= 0`),
+]);
+
+
+export const clientAccountingAccountMappings = pgTable("client_accounting_account_mappings", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
+  mappingType: text("mapping_type").notNull(),
+  accountId: uuid("account_id").notNull(),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("client_accounting_account_mappings_client_type_unique").on(t.clientId, t.mappingType),
+  foreignKey({
+    name: "client_accounting_account_mappings_account_fk",
+    columns: [t.accountId, t.clientId],
+    foreignColumns: [clientChartAccounts.id, clientChartAccounts.clientId],
+  }).onDelete("restrict"),
+  check("client_accounting_account_mappings_type_check", sql`${t.mappingType} IN ('receivable','sales_revenue','output_tax','payment_cash','payment_bank_transfer','payment_card','payment_cheque','payment_other','inventory_asset','inventory_offset','cost_of_goods_sold','inventory_adjustment')`),
+]);
+`),
+  check("client_purchase_invoice_payments_method_check",sql`${t.method} IN ('cash','bank_transfer','card','cheque','other')`),
+  check("client_purchase_invoice_payments_status_check",sql`${t.status} IN ('confirmed','reversed')`),
 ]);
 
 export const clientInventoryMovements = pgTable("client_inventory_movements", {
