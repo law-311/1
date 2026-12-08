@@ -569,7 +569,7 @@ export async function setLegalCaseEventVisibility(formData: FormData) {
     const visible=parsed.data.visible==="true";
     if(visible){
       const [parent]=await tx.select({clientVisible:legalCases.clientVisible})
-        .from(legalCases).where(and(eq(legalCases.id,event.caseId),eq(legalCases.clientId,event.clientId))).limit(1);
+        .from(legalCases).where(and(eq(legalCases.id,event.caseId),eq(legalCases.clientId,event.clientId))).limit(1).for("update");
       if(!parent?.clientVisible||event.eventType==="internal_note"){blocked=true;return;}
     }
     await tx.update(legalCaseEvents).set({clientVisible:visible,updatedAt:new Date()})
