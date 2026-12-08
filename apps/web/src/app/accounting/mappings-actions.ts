@@ -35,6 +35,7 @@ export async function saveAccountingMappings(form:FormData){
     payment_cheque:field(form,"payment_cheque")||undefined,payment_other:field(form,"payment_other")||undefined,
     inventory_asset:field(form,"inventory_asset")||undefined,inventory_offset:field(form,"inventory_offset")||undefined,
     cost_of_goods_sold:field(form,"cost_of_goods_sold")||undefined,inventory_adjustment:field(form,"inventory_adjustment")||undefined,
+    input_tax:field(form,"input_tax")||undefined,accounts_payable:field(form,"accounts_payable")||undefined,
   });
   if(!parsed.success) redirect("/accounting/mappings?error=validation");
   const data=parsed.data;
