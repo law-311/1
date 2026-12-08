@@ -55,7 +55,7 @@ export default async function OfficeCalendarPage(){
     ...obligations.map(row=>({id:"tax-"+row.id,date:row.date,kind:"tax",title:taxTypes[row.type]||row.type,client:row.clientName,
       detail:"الفترة "+row.periodStart+" إلى "+row.periodEnd,status:taxStates[row.status]||row.status,
       href:"/tax/obligations"})),
-    ...caseEvents.map(row=>({id:"case-event-"+row.id,date:row.date,kind:"case_event",title:row.title,client:row.clientName,
+    ...caseEvents.map(row=>({id:"case-event-"+row.id,date:row.date!,kind:"case_event",title:row.title,client:row.clientName,
       detail:row.caseNo+" · "+row.subject,status:"إجراء قانوني قيد التنفيذ",href:"/legal/cases/"+row.caseId})),
   ].sort((a,b)=>a.date.localeCompare(b.date));
   const daysAway=(date:string)=>Math.round((new Date(date+"T00:00:00.000Z").getTime()-new Date(today+"T00:00:00.000Z").getTime())/86400000);
