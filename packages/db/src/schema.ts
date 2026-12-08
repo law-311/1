@@ -390,7 +390,8 @@ export const legalCases = pgTable("legal_cases", {
   closedAt: timestamp("closed_at", { withTimezone: true }),
   ...timestamps,
 }, (t) => [
-  uniqueIndex("legal_cases_id_client_unique").on(t.id,t.clientId),\n  index("legal_cases_client_status_idx").on(t.clientId, t.status),
+  uniqueIndex("legal_cases_id_client_unique").on(t.id,t.clientId),
+  index("legal_cases_client_status_idx").on(t.clientId, t.status),
   index("legal_cases_lawyer_idx").on(t.assignedLawyerId, t.status),
   index("legal_cases_next_hearing_idx").on(t.nextHearingAt),
 ]);
