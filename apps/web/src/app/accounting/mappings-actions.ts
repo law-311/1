@@ -13,8 +13,8 @@ import { getInternalSession } from "@/lib/auth";
 
 const uuid=z.string().uuid();
 const field=(form:FormData,key:string)=>{const value=form.get(key);return typeof value==="string"?value.trim():"";};
-const mappingTypes=["receivable","sales_revenue","output_tax","payment_cash","payment_bank_transfer","payment_card","payment_cheque","payment_other","inventory_asset","inventory_offset","cost_of_goods_sold","inventory_adjustment"] as const;
-const expectedTypes:Record<(typeof mappingTypes)[number],string>={receivable:"asset",sales_revenue:"revenue",output_tax:"liability",payment_cash:"asset",payment_bank_transfer:"asset",payment_card:"asset",payment_cheque:"asset",payment_other:"asset",inventory_asset:"asset",inventory_offset:"liability",cost_of_goods_sold:"expense",inventory_adjustment:"expense"};
+const mappingTypes=["receivable","sales_revenue","output_tax","payment_cash","payment_bank_transfer","payment_card","payment_cheque","payment_other","inventory_asset","inventory_offset","cost_of_goods_sold","inventory_adjustment","input_tax","accounts_payable"] as const;
+const expectedTypes:Record<(typeof mappingTypes)[number],string>={receivable:"asset",sales_revenue:"revenue",output_tax:"liability",payment_cash:"asset",payment_bank_transfer:"asset",payment_card:"asset",payment_cheque:"asset",payment_other:"asset",inventory_asset:"asset",inventory_offset:"liability",cost_of_goods_sold:"expense",inventory_adjustment:"expense",input_tax:"asset",accounts_payable:"liability"};
 
 export async function saveAccountingMappings(form:FormData){
   const session=await getInternalSession();
@@ -27,6 +27,7 @@ export async function saveAccountingMappings(form:FormData){
     payment_cash:uuid.optional(),payment_bank_transfer:uuid.optional(),payment_card:uuid.optional(),
     payment_cheque:uuid.optional(),payment_other:uuid.optional(),
     inventory_asset:uuid.optional(),inventory_offset:uuid.optional(),cost_of_goods_sold:uuid.optional(),inventory_adjustment:uuid.optional(),
+    input_tax:uuid.optional(),accounts_payable:uuid.optional(),
   }).safeParse({
     clientId:field(form,"clientId"),receivable:field(form,"receivable"),sales_revenue:field(form,"sales_revenue"),
     output_tax:field(form,"output_tax")||undefined,payment_cash:field(form,"payment_cash")||undefined,
