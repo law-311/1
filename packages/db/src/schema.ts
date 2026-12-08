@@ -809,6 +809,7 @@ export const clientInventoryItems = pgTable("client_inventory_items", {
   sku: text("sku").notNull(),
   name: text("name").notNull(),
   unit: text("unit").notNull(),
+  currencyCode: varchar("currency_code", { length: 3 }).notNull().default("EGP"),
   reorderLevel: numeric("reorder_level", { precision: 20, scale: 4 }).notNull().default("0"),
   isActive: boolean("is_active").notNull().default(true),
   createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
@@ -862,5 +863,5 @@ export const clientAccountingAccountMappings = pgTable("client_accounting_accoun
     columns: [t.accountId, t.clientId],
     foreignColumns: [clientChartAccounts.id, clientChartAccounts.clientId],
   }).onDelete("restrict"),
-  check("client_accounting_account_mappings_type_check", sql`${t.mappingType} IN ('receivable','sales_revenue','output_tax','payment_cash','payment_bank_transfer','payment_card','payment_cheque','payment_other')`),
+  check("client_accounting_account_mappings_type_check", sql`${t.mappingType} IN ('receivable','sales_revenue','output_tax','payment_cash','payment_bank_transfer','payment_card','payment_cheque','payment_other','inventory_asset','inventory_offset','cost_of_goods_sold','inventory_adjustment')`),
 ]);
