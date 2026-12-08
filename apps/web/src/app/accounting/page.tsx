@@ -6,7 +6,7 @@ import { db } from "@platform/db/client";
 export default async function AccountingHomePage() {
   const session = await getInternalSession();
   if (!session) redirect("/login?login=expired");
-  const canView = ["acc.entries.view", "acc.coa.manage", "acc.periods.close", "acc.entries.create", "acc.entries.post", "acc.entries.reverse", "acc.fiscal_years.manage"].some((p) => session.permissions.has(p));
+  const canView = ["acc.entries.view", "acc.coa.manage", "acc.periods.close", "acc.entries.create", "acc.entries.post", "acc.entries.reverse", "acc.fiscal_years.manage", "acc.purchases.manage"].some((p) => session.permissions.has(p));
   if (!canView) redirect("/dashboard");
   if (!db) throw new Error("قاعدة البيانات غير متاحة");
   const links = [
@@ -14,7 +14,8 @@ export default async function AccountingHomePage() {
     { href: "/accounting/opening-balances", title: "الأرصدة الافتتاحية", description: "إدخال أرصدة بداية السنة لكل حساب وعملة", permission: "acc.opening_balances.manage" },
     { href: "/accounting/parties", title: "العملاء والموردون", description: "دليل الأطراف المحاسبية لكل عميل", permission: "acc.parties.manage" },
     { href: "/accounting/inventory", title: "الأصناف والمخزون", description: "دليل الأصناف وحركة ورصيد المخزون", permission: "acc.inventory.manage" },
-    { href: "/accounting/mappings", title: "ربط حسابات الفواتير", description: "تحديد حسابات الذمم والإيرادات والضرائب والتحصيل", permission: "acc.coa.manage" },
+    { href: "/accounting/purchases", title: "فواتير المشتريات", description: "فواتير الموردين واستلام المخزون وترحيل مستحقاتهم", permission: "acc.purchases.manage" },
+    { href: "/accounting/mappings", title: "ربط الحسابات التشغيلية", description: "ربط حسابات الفواتير والتحصيل والمخزون والمشتريات", permission: "acc.coa.manage" },
     { href: "/accounting/accounts", title: "دليل الحسابات", description: "عرض شجرة الحسابات وتصنيفاتها", permission: "acc.entries.view" },
     { href: "/accounting/journals", title: "القيود اليومية", description: "متابعة القيود والمسودات والقيود المرحلة", permission: "acc.entries.view" },
     { href: "/accounting/reports/general-ledger", title: "الأستاذ العام", description: "تفاصيل حركة الحساب والرصيد الجاري", permission: "acc.entries.view" },
