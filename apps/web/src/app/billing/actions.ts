@@ -162,7 +162,7 @@ export async function issueInvoice(form: FormData) {
       .where(and(eq(clientJournalEntries.id, entryId), eq(clientJournalEntries.status, "draft")));
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId, clientId: invoice.clientId,
-      entityType: "client_journal_entry", entityId: entryId, action: "invoice_issue_posting",
+      entityType: "client_journal_entry", entityId: entryId, action: "approve",
       after: { entryNo, invoiceId: invoice.id, currencyCode: invoice.currencyCode, status: "posted" },
     });
     await tx.update(clientInvoices).set({
@@ -171,7 +171,7 @@ export async function issueInvoice(form: FormData) {
     }).where(and(eq(clientInvoices.id, invoice.id), eq(clientInvoices.status, "draft")));
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId, clientId: invoice.clientId,
-      entityType: "client_invoice", entityId: invoice.id, action: "issue",
+      entityType: "client_invoice", entityId: invoice.id, action: "approve",
       before: { status: "draft", clientVisible: false },
       after: { status: "issued", clientVisible: true, invoiceNo: invoice.invoiceNo },
     });
@@ -298,11 +298,11 @@ export async function issueCreditNote(form: FormData) {
     await tx.update(clientInvoices).set({status:nextStatus,updatedAt:new Date()}).where(eq(clientInvoices.id,invoice.id));
     await tx.insert(auditLogs).values({
       actorType:"internal",actorId:session.userId,clientId:invoice.clientId,entityType:"client_journal_entry",entityId:entryId,
-      action:"credit_note_posting",after:{entryNo,invoiceId:invoice.id,creditNoteId:note.id,totalAmount:fromUnits(total),status:"posted"},
+      action: "approve",after:{entryNo,invoiceId:invoice.id,creditNoteId:note.id,totalAmount:fromUnits(total),status:"posted"},
     });
     await tx.insert(auditLogs).values({
       actorType:"internal",actorId:session.userId,clientId:invoice.clientId,entityType:"client_credit_note",entityId:note.id,
-      action:"issue",before:{status:"draft",clientVisible:false},after:{status:"issued",clientVisible:true,invoiceStatus:nextStatus},
+      action: "approve",before:{status:"draft",clientVisible:false},after:{status:"issued",clientVisible:true,invoiceStatus:nextStatus},
     });
   });
   revalidatePath("/billing/invoices"); revalidatePath("/portal/invoices"); revalidatePath("/accounting/journals");
@@ -385,7 +385,7 @@ export async function recordInvoicePayment(form: FormData) {
       .where(and(eq(clientJournalEntries.id, entryId), eq(clientJournalEntries.status, "draft")));
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId, clientId: invoice.clientId,
-      entityType: "client_journal_entry", entityId: entryId, action: "invoice_payment_posting",
+      entityType: "client_journal_entry", entityId: entryId, action: "create",
       after: { entryNo, invoiceId: invoice.id, paymentId, currencyCode: invoice.currencyCode, status: "posted" },
     });
     const remainingAfterPayment = outstanding - amount;
@@ -393,7 +393,7 @@ export async function recordInvoicePayment(form: FormData) {
     await tx.update(clientInvoices).set({ status: nextStatus, updatedAt: new Date() }).where(eq(clientInvoices.id, invoice.id));
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId, clientId: invoice.clientId,
-      entityType: "client_invoice_payment", entityId: paymentId, action: "record",
+      entityType: "client_invoice_payment", entityId: paymentId, action: "create",
       after: { invoiceId: invoice.id, amount: parsed.data.amount, currencyCode: invoice.currencyCode, method: parsed.data.method, reference: parsed.data.reference ?? null, status: "confirmed", invoiceStatus: nextStatus },
     });
   });
