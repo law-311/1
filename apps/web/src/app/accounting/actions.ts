@@ -208,7 +208,7 @@ export async function carryForwardOpeningBalances(form: FormData) {
     await tx.insert(clientOpeningBalances).values(inserts);
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId, clientId: source.clientId,
-      entityType: "client_opening_balance", entityId: target.id, action: "carry_forward",
+      entityType: "client_opening_balance", entityId: target.id, action: "create",
       before: { sourceFiscalYearId: source.id, targetFiscalYearId: target.id },
       after: { sourceFiscalYearId: source.id, targetFiscalYearId: target.id, lineCount: inserts.length, currencies: [...balances.keys()] },
     });
@@ -506,7 +506,7 @@ export async function postJournalEntry(form: FormData) {
     }).where(and(eq(clientJournalEntries.id, entry.id), eq(clientJournalEntries.status, "draft")));
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId, clientId: entry.clientId,
-      entityType: "client_journal_entry", entityId: entry.id, action: "post",
+      entityType: "client_journal_entry", entityId: entry.id, action: "approve",
       before: { status: "draft" }, after: { status: "posted", entryNo: entry.entryNo, lineCount: lines.length },
     });
   });
@@ -595,7 +595,7 @@ export async function closeFiscalYear(form: FormData) {
       }).where(and(eq(clientJournalEntries.id, entryId), eq(clientJournalEntries.status, "draft")));
       await tx.insert(auditLogs).values({
         actorType: "internal", actorId: session.userId, clientId: year.clientId,
-        entityType: "client_journal_entry", entityId: entryId, action: "year_end_close",
+        entityType: "client_journal_entry", entityId: entryId, action: "approve",
         after: { entryNo, fiscalYearId: year.id, currencyCode, lineCount: closingLines.length, status: "posted" },
       });
     }
@@ -604,7 +604,7 @@ export async function closeFiscalYear(form: FormData) {
     }).where(and(eq(clientFiscalYears.id, year.id), eq(clientFiscalYears.status, "open")));
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId, clientId: year.clientId,
-      entityType: "client_fiscal_year", entityId: year.id, action: "close",
+      entityType: "client_fiscal_year", entityId: year.id, action: "approve",
       before: { status: "open", isCurrent: year.isCurrent },
       after: { status: "closed", isCurrent: false, closingAccountId: closingAccount.id },
     });
@@ -643,7 +643,7 @@ export async function reverseJournalEntry(form: FormData) {
     await tx.insert(clientJournalLines).values(lines.map((line, index) => ({ entryId: reversalId, clientId: original.clientId, accountId: line.accountId, lineNo: index + 1, description: line.description, debit: String(line.credit), credit: String(line.debit) })));
     await tx.update(clientJournalEntries).set({ status: "posted", postedBy: session.userId, postedAt: new Date(), updatedAt: new Date() })
       .where(and(eq(clientJournalEntries.id, reversalId), eq(clientJournalEntries.status, "draft")));
-    await tx.insert(auditLogs).values({ actorType: "internal", actorId: session.userId, clientId: original.clientId, entityType: "client_journal_entry", entityId: reversalId, action: "reverse", before: { originalEntryId: original.id, originalEntryNo: original.entryNo }, after: { reversalEntryNo: entryNo, status: "posted", fiscalYearId: year.id, lineCount: lines.length } });
+    await tx.insert(auditLogs).values({ actorType: "internal", actorId: session.userId, clientId: original.clientId, entityType: "client_journal_entry", entityId: reversalId, action: "create", before: { originalEntryId: original.id, originalEntryNo: original.entryNo }, after: { reversalEntryNo: entryNo, status: "posted", fiscalYearId: year.id, lineCount: lines.length } });
   });
   revalidatePath("/accounting/journals");
   revalidatePath(`/accounting/journals/${parsed.data.entryId}`);
