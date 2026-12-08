@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requirePermission } from "@platform/auth/permissions";
 import { db } from "@platform/db/client";
-import { auditLogs, clients, departments, legalCases, legalHearings, users } from "@platform/db/schema";
+import { auditLogs, clients, departments, legalCases, legalHearings, legalCaseDocuments, documents, users } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { getInternalSession } from "@/lib/auth";
 
@@ -308,6 +308,17 @@ export async function setLegalCaseVisibility(formData: FormData) {
           after: { clientVisible: false, reason: "parent_case_unpublished" },
         })));
       }
+      const hiddenDocuments = await tx.update(legalCaseDocuments)
+        .set({ clientVisible: false, updatedAt: new Date() })
+        .where(and(eq(legalCaseDocuments.caseId, legalCase.id), eq(legalCaseDocuments.clientVisible, true)))
+        .returning({ id: legalCaseDocuments.id });
+      if (hiddenDocuments.length) {
+        await tx.insert(auditLogs).values(hiddenDocuments.map((document) => ({
+          actorType: "internal" as const, actorId: session.userId, clientId: legalCase.clientId,
+          entityType: "legal_case_document", entityId: document.id, action: "update" as const,
+          before: { clientVisible: true }, after: { clientVisible: false, reason: "parent_case_unpublished" },
+        })));
+      }
     }
 
     await tx.insert(auditLogs).values({
@@ -326,6 +337,76 @@ export async function setLegalCaseVisibility(formData: FormData) {
   revalidatePath(`/legal/cases/${parsed.data.caseId}`);
   revalidatePath("/portal/cases");
   redirect(`/legal/cases/${parsed.data.caseId}?visibility=1`);
+}
+
+
+export async function attachLegalCaseDocument(formData: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "legal.cases.edit");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const parsed = z.object({ caseId: z.string().uuid(), documentId: z.string().uuid() })
+    .safeParse(Object.fromEntries(formData.entries()));
+  if (!parsed.success) redirect("/legal/cases");
+  const linkId = randomUUID();
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const [legalCase] = await tx.select({ id: legalCases.id, clientId: legalCases.clientId })
+      .from(legalCases).where(eq(legalCases.id, parsed.data.caseId)).limit(1);
+    const [document] = await tx.select({ id: documents.id, clientId: documents.clientId, currentVersionId: documents.currentVersionId })
+      .from(documents).where(and(eq(documents.id, parsed.data.documentId), isNull(documents.deletedAt))).limit(1);
+    if (!legalCase || !document || document.clientId !== legalCase.clientId || !document.currentVersionId) {
+      throw new Error("المستند غير متاح أو لا يتبع عميل القضية");
+    }
+    await tx.insert(legalCaseDocuments).values({
+      id: linkId, caseId: legalCase.id, clientId: legalCase.clientId, documentId: document.id,
+      clientVisible: false, createdBy: session.userId,
+    });
+    await tx.insert(auditLogs).values({
+      actorType: "internal", actorId: session.userId, clientId: legalCase.clientId,
+      entityType: "legal_case_document", entityId: linkId, action: "create",
+      after: { caseId: legalCase.id, documentId: document.id, clientVisible: false },
+    });
+  });
+  revalidatePath("/legal/cases/" + parsed.data.caseId);
+  revalidatePath("/portal/cases");
+  redirect("/legal/cases/" + parsed.data.caseId + "?document=1");
+}
+
+export async function setLegalCaseDocumentVisibility(formData: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "portal.visibility.toggle");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const parsed = z.object({ linkId: z.string().uuid(), visible: z.enum(["true", "false"]) })
+    .safeParse(Object.fromEntries(formData.entries()));
+  if (!parsed.success) redirect("/legal/cases");
+  const visible = parsed.data.visible === "true";
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const [link] = await tx.select({
+      id: legalCaseDocuments.id, caseId: legalCaseDocuments.caseId, clientId: legalCaseDocuments.clientId,
+      currentVisible: legalCaseDocuments.clientVisible, caseVisible: legalCases.clientVisible,
+      documentVisibility: documents.visibility, confidentiality: documents.confidentiality,
+      deletedAt: documents.deletedAt, currentVersionId: documents.currentVersionId,
+    }).from(legalCaseDocuments)
+      .innerJoin(legalCases, eq(legalCaseDocuments.caseId, legalCases.id))
+      .innerJoin(documents, eq(legalCaseDocuments.documentId, documents.id))
+      .where(eq(legalCaseDocuments.id, parsed.data.linkId)).limit(1).for("update");
+    if (!link) throw new Error("رابط مستند القضية غير موجود");
+    if (visible && (!link.caseVisible || link.documentVisibility !== "client" || link.confidentiality !== "normal" || link.deletedAt || !link.currentVersionId)) {
+      throw new Error("لا يمكن نشر المستند: يجب نشر القضية والمستند نفسه وأن يكون غير سري وله إصدار حالي");
+    }
+    await tx.update(legalCaseDocuments).set({ clientVisible: visible, updatedAt: new Date() })
+      .where(eq(legalCaseDocuments.id, link.id));
+    await tx.insert(auditLogs).values({
+      actorType: "internal", actorId: session.userId, clientId: link.clientId,
+      entityType: "legal_case_document", entityId: link.id, action: "update",
+      before: { clientVisible: link.currentVisible },
+      after: { clientVisible: visible, caseId: link.caseId },
+    });
+  });
+  revalidatePath("/portal/cases");
+  revalidatePath("/legal/cases");
+  redirect("/legal/cases?documentVisibility=1");
 }
 
 export async function setLegalHearingVisibility(formData: FormData) {
