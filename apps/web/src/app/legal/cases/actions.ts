@@ -621,3 +621,42 @@ export async function cancelLegalCaseEvent(formData: FormData) {
   revalidatePath("/legal/cases/"+parsed.data.caseId); revalidatePath("/portal/cases"); revalidatePath("/calendar");
   redirect("/legal/cases/"+parsed.data.caseId+"?event=cancelled");
 }
+
+export async function updateLegalCaseEvent(formData: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "legal.cases.edit");
+  if (!db) throw new Error("قاعدة البيانات غير متاحة");
+  const parsed=z.object({
+    eventId:z.string().uuid(),caseId:z.string().uuid(),title:z.string().trim().min(3).max(240),
+    details:z.string().trim().max(5000).optional(),eventDate:dateSchema,dueDate:dateSchema.optional(),
+    externalReference:z.string().trim().max(2000).optional(),
+  }).safeParse({
+    eventId:formData.get("eventId"),caseId:formData.get("caseId"),title:formData.get("title"),
+    details:optionalText(formData.get("details")),eventDate:formData.get("eventDate"),
+    dueDate:optionalText(formData.get("dueDate")),externalReference:optionalText(formData.get("externalReference")),
+  });
+  if(!parsed.success) redirect("/legal/cases/"+String(formData.get("caseId")||"")+"?error=event-validation");
+  if(parsed.data.dueDate&&parsed.data.dueDate<parsed.data.eventDate) redirect("/legal/cases/"+parsed.data.caseId+"?error=event-date");
+  await withTenantScope(db,{userType:"internal"},async(tx)=>{
+    const [parent]=await tx.select({id:legalCases.id,clientId:legalCases.clientId,status:legalCases.status})
+      .from(legalCases).where(eq(legalCases.id,parsed.data.caseId)).limit(1).for("update");
+    if(!parent||parent.status==="closed") throw new Error("القضية غير موجودة أو مغلقة");
+    const [event]=await tx.select().from(legalCaseEvents)
+      .where(and(eq(legalCaseEvents.id,parsed.data.eventId),eq(legalCaseEvents.caseId,parent.id),eq(legalCaseEvents.clientId,parent.clientId)))
+      .limit(1).for("update");
+    if(!event||event.status!=="planned") throw new Error("لا يمكن تعديل إجراء مكتمل أو ملغى");
+    await tx.update(legalCaseEvents).set({
+      title:parsed.data.title,details:parsed.data.details??null,eventDate:parsed.data.eventDate,
+      dueDate:parsed.data.dueDate??null,externalReference:parsed.data.externalReference??null,updatedAt:new Date(),
+    }).where(eq(legalCaseEvents.id,event.id));
+    await tx.insert(auditLogs).values({
+      actorType:"internal",actorId:session.userId,clientId:event.clientId,
+      entityType:"legal_case_event",entityId:event.id,action:"update",
+      before:{title:event.title,details:event.details,eventDate:event.eventDate,dueDate:event.dueDate,externalReference:event.externalReference},
+      after:{title:parsed.data.title,details:parsed.data.details??null,eventDate:parsed.data.eventDate,dueDate:parsed.data.dueDate??null,externalReference:parsed.data.externalReference??null},
+    });
+  });
+  revalidatePath("/legal/cases/"+parsed.data.caseId); revalidatePath("/calendar"); revalidatePath("/portal/cases");
+  redirect("/legal/cases/"+parsed.data.caseId+"?event=updated");
+}
