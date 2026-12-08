@@ -59,3 +59,45 @@ REVOKE ALL PRIVILEGES ON TABLE public.client_credit_notes FROM PUBLIC,anon,authe
 CREATE UNIQUE INDEX client_journal_entries_credit_note_source_unique
   ON public.client_journal_entries(source_id)
   WHERE source_type='client_credit_note' AND source_id IS NOT NULL;
+
+DROP POLICY client_invoices_read_policy ON public.client_invoices;
+CREATE POLICY client_invoices_read_policy ON public.client_invoices
+  FOR SELECT USING (
+    current_setting('app.user_type', true) = 'internal'
+    OR (
+      current_setting('app.user_type', true) = 'client'
+      AND client_id = current_setting('app.client_id', true)::uuid
+      AND client_visible = true
+      AND status IN ('issued','partially_paid','partially_credited','credited','settled','paid','overdue')
+    )
+  );
+DROP POLICY client_invoice_lines_read_policy ON public.client_invoice_lines;
+CREATE POLICY client_invoice_lines_read_policy ON public.client_invoice_lines
+  FOR SELECT USING (
+    current_setting('app.user_type', true) = 'internal'
+    OR (
+      current_setting('app.user_type', true) = 'client'
+      AND client_id = current_setting('app.client_id', true)::uuid
+      AND EXISTS (
+        SELECT 1 FROM public.client_invoices i
+        WHERE i.id = client_invoice_lines.invoice_id AND i.client_id = client_invoice_lines.client_id
+          AND i.client_visible = true
+          AND i.status IN ('issued','partially_paid','partially_credited','credited','settled','paid','overdue')
+      )
+    )
+  );
+DROP POLICY client_invoice_payments_read_policy ON public.client_invoice_payments;
+CREATE POLICY client_invoice_payments_read_policy ON public.client_invoice_payments
+  FOR SELECT USING (
+    current_setting('app.user_type', true) = 'internal'
+    OR (
+      current_setting('app.user_type', true) = 'client'
+      AND client_id = current_setting('app.client_id', true)::uuid
+      AND EXISTS (
+        SELECT 1 FROM public.client_invoices i
+        WHERE i.id = client_invoice_payments.invoice_id AND i.client_id = client_invoice_payments.client_id
+          AND i.client_visible = true
+          AND i.status IN ('issued','partially_paid','partially_credited','credited','settled','paid','overdue')
+      )
+    )
+  );
