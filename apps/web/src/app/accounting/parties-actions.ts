@@ -127,7 +127,8 @@ export async function recordInventoryMovement(form: FormData) {
     for(const movement of movements){
       const q=toUnits(String(movement.quantity)), cost=toUnits(String(movement.unitCost));
       const signedQty=movement.type==="in"?q:movement.type==="out"?-q:q;
-      const value=(q*cost+5000n)/10000n;
+      const absoluteQuantity=q<0n?-q:q;
+      const value=(absoluteQuantity*cost+5000n)/10000n;
       const signedValue=movement.type==="in"?value:movement.type==="out"?-value:(q>0n?value:-value);
       onHand+=signedQty; inventoryValue+=signedValue;
     }
