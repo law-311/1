@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { and, asc, eq, gte, lte, notInArray } from "drizzle-orm";
+import { and, asc, eq, gte, lte, ne, notInArray } from "drizzle-orm";
 import { getInternalSession } from "@/lib/auth";
 import { db } from "@platform/db/client";
 import { clients, legalCases, legalHearings, clientTaxObligations } from "@platform/db/schema";
@@ -19,7 +19,7 @@ export default async function OfficeCalendarPage(){
   if(!db) throw new Error("قاعدة البيانات غير متاحة");
   const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   const horizon=new Date(today+"T00:00:00.000Z");horizon.setUTCDate(horizon.getUTCDate()+90);
-  const end=horizon.toISOString().slice(0,10);
+  const end=horizon.toISOString().slice(0,10);\n  const overdueStart=new Date(today+"T00:00:00.000Z");overdueStart.setUTCDate(overdueStart.getUTCDate()-30);\n  const startWindow=overdueStart.toISOString().slice(0,10);
   const [hearings,obligations]=await withTenantScope(db,{userType:"internal"},async(tx)=>Promise.all([
     canLegal?tx.select({
       id:legalHearings.id,caseId:legalCases.id,caseNo:legalCases.caseNo,subject:legalCases.subject,
@@ -27,14 +27,14 @@ export default async function OfficeCalendarPage(){
       court:legalHearings.court,purpose:legalHearings.purpose,outcome:legalHearings.outcome,
     }).from(legalHearings).innerJoin(legalCases,eq(legalHearings.caseId,legalCases.id))
       .innerJoin(clients,eq(legalCases.clientId,clients.id))
-      .where(and(gte(legalHearings.hearingDate,today),lte(legalHearings.hearingDate,end),eq(legalCases.status,"open")))
+      .where(and(gte(legalHearings.hearingDate,today),lte(legalHearings.hearingDate,end),ne(legalCases.status,"closed")))
       .orderBy(asc(legalHearings.hearingDate)).limit(500):Promise.resolve([]),
     canTax?tx.select({
       id:clientTaxObligations.id,clientId:clientTaxObligations.clientId,clientName:clients.tradeName,
       type:clientTaxObligations.obligationType,date:clientTaxObligations.dueDate,status:clientTaxObligations.status,
       periodStart:clientTaxObligations.periodStart,periodEnd:clientTaxObligations.periodEnd,
     }).from(clientTaxObligations).innerJoin(clients,eq(clientTaxObligations.clientId,clients.id))
-      .where(and(gte(clientTaxObligations.dueDate,today),lte(clientTaxObligations.dueDate,end),
+      .where(and(gte(clientTaxObligations.dueDate,startWindow),lte(clientTaxObligations.dueDate,end),
         notInArray(clientTaxObligations.status,["submitted","paid","cancelled"])))
       .orderBy(asc(clientTaxObligations.dueDate)).limit(500):Promise.resolve([]),
   ]));
@@ -55,7 +55,7 @@ export default async function OfficeCalendarPage(){
       {events.length?<div className="mt-3 divide-y divide-slate-100">{events.map(event=><article key={event.id} className="flex flex-wrap items-start justify-between gap-3 py-4">
         <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="rounded-lg bg-slate-100 px-2 py-1 text-xs">{event.kind==="hearing"?"قضائي":"ضريبي"}</span><strong className="text-[var(--navy)]">{event.title}</strong><span className="text-xs text-slate-500">{event.status}</span></div>
           <p className="mt-2 text-sm text-slate-600">{event.client} · {event.detail}</p></div>
-        <div className="shrink-0 text-left"><p className="font-semibold tabular-nums">{event.date}</p><p className="mt-1 text-xs text-slate-500">{daysAway(event.date)===0?"اليوم":daysAway(event.date)===1?"غدًا":"بعد "+daysAway(event.date)+" يومًا"}</p><Link href={event.href} className="mt-2 inline-block text-xs font-semibold text-[var(--blue)]">فتح التفاصيل ←</Link></div>
+        <div className="shrink-0 text-left"><p className="font-semibold tabular-nums">{event.date}</p><p className="mt-1 text-xs text-slate-500">{daysAway(event.date)<0?"متأخر "+Math.abs(daysAway(event.date))+" يومًا":daysAway(event.date)===0?"اليوم":daysAway(event.date)===1?"غدًا":"بعد "+daysAway(event.date)+" يومًا}</p><Link href={event.href} className="mt-2 inline-block text-xs font-semibold text-[var(--blue)]">فتح التفاصيل ←</Link></div>
       </article>)}</div>:<p className="mt-4 rounded-xl border border-dashed p-8 text-center text-sm text-slate-500">لا توجد جلسات أو التزامات مستحقة خلال التسعين يومًا القادمة.</p>}
     </section>
   </div></main>;
