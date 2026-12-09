@@ -19,7 +19,7 @@ export default async function TaxReturnDetailPage({ params, searchParams }: { pa
   if (!session.permissions.has("tax.returns.prepare") && !session.permissions.has("tax.returns.review") && !session.permissions.has("tax.returns.submit")) redirect("/dashboard");
   if (!db) throw new Error("قاعدة البيانات غير متاحة");
   const { id } = await params;
-  const { updated, lineAdded } = await searchParams;
+  const { updated, lineAdded, published } = await searchParams;
   const data = await withTenantScope(db, { userType: "internal" }, async (tx) => {
     const [row] = await tx.select({
       id: clientTaxReturns.id, clientId: clientTaxReturns.clientId, clientCode: clients.code,

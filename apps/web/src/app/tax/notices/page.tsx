@@ -9,7 +9,7 @@ import { createTaxNotice, updateTaxNoticeStatus } from "../actions";
 
 const states: Record<string,string> = { open:"مفتوح", in_progress:"قيد المعالجة", responded:"تم الرد", closed:"مغلق" };
 
-export default async function TaxNoticesPage({ searchParams }: { searchParams: Promise<{ created?: string; error?: string }> }) {
+export default async function TaxNoticesPage({ searchParams }: { searchParams: Promise<{ created?: string; updated?: string; error?: string }> }) {
   const session = await getInternalSession();
   if (!session) redirect("/login?login=expired");
   if (!session.permissions.has("tax.notices.manage")) redirect("/dashboard");
