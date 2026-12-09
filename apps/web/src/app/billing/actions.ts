@@ -187,8 +187,8 @@ export async function createCreditNoteDraft(form: FormData) {
   if (!db) throw new Error("قاعدة البيانات غير متاحة");
   const parsed = z.object({
     invoiceId: uuid, creditNo: z.string().trim().min(2).max(80), issueDate: isoDate,
-    subtotal: z.string().trim().regex(/^\\d{1,16}(?:\\.\\d{1,4})?$/),
-    taxAmount: z.string().trim().regex(/^\\d{1,16}(?:\\.\\d{1,4})?$/),
+    subtotal: z.string().trim().regex(/^\d{1,16}(?:\.\d{1,4})?$/),
+    taxAmount: z.string().trim().regex(/^\d{1,16}(?:\.\d{1,4})?$/),
     reason: z.string().trim().min(5).max(2000),
   }).safeParse({
     invoiceId: field(form, "invoiceId"), creditNo: field(form, "creditNo"), issueDate: field(form, "issueDate"),

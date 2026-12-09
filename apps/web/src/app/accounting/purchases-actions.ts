@@ -20,7 +20,7 @@ const uuid=z.string().uuid();
 const field=(form:FormData,key:string)=>{const value=form.get(key);return typeof value==="string"?value.trim():"";};
 const toUnits=(value:string)=>{const [whole,fraction=""]=value.split(".");return BigInt(whole||"0")*10000n+BigInt(fraction.padEnd(4,"0").slice(0,4));};
 const fromUnits=(value:bigint)=>`${value/10000n}.${String(value%10000n).padStart(4,"0")}`;
-const isoDate=z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).refine(value=>{const d=new Date(value+"T00:00:00.000Z");return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===value;});
+const isoDate=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value=>{const d=new Date(value+"T00:00:00.000Z");return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===value;});
 
 export async function createPurchaseDraft(form:FormData){
   const session=await getInternalSession();
@@ -33,7 +33,7 @@ export async function createPurchaseDraft(form:FormData){
     supplierInvoiceNo:z.string().trim().max(120).optional(),
     invoiceDate:isoDate,dueDate:isoDate.optional(),currencyCode:z.string().regex(/^[A-Z]{3}$/),
     notes:z.string().trim().max(3000).optional(),
-    lines:z.array(z.object({itemId:uuid,quantity:z.string().regex(/^\\d{1,12}(?:\\.\\d{1,4})?$/),unitCost:z.string().regex(/^\\d{1,16}(?:\\.\\d{1,4})?$/),taxRate:z.string().regex(/^\\d{1,3}(?:\\.\\d{1,4})?$/)})).min(1).max(40),
+    lines:z.array(z.object({itemId:uuid,quantity:z.string().regex(/^\d{1,12}(?:\.\d{1,4})?$/),unitCost:z.string().regex(/^\d{1,16}(?:\.\d{1,4})?$/),taxRate:z.string().regex(/^\d{1,3}(?:\.\d{1,4})?$/)})).min(1).max(40),
   }).safeParse({
     clientId:field(form,"clientId"),supplierId:field(form,"supplierId"),invoiceNo:field(form,"invoiceNo"),
     supplierInvoiceNo:field(form,"supplierInvoiceNo")||undefined,invoiceDate:field(form,"invoiceDate"),
@@ -190,7 +190,7 @@ export async function recordPurchasePayment(form:FormData){
   requirePermission(session,"acc.entries.post");
   if(!db) throw new Error("قاعدة البيانات غير متاحة");
   const parsed=z.object({
-    invoiceId:uuid,paymentDate:isoDate,amount:z.string().regex(/^\\d{1,16}(?:\\.\\d{1,4})?$/),
+    invoiceId:uuid,paymentDate:isoDate,amount:z.string().regex(/^\d{1,16}(?:\.\d{1,4})?$/),
     method:z.enum(["cash","bank_transfer","card","cheque","other"]),reference:z.string().trim().max(180).optional(),
   }).safeParse({
     invoiceId:field(form,"invoiceId"),paymentDate:field(form,"paymentDate"),amount:field(form,"amount"),
