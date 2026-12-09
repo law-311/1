@@ -3,7 +3,8 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { nextEntityNumber } from "@/lib/numbering";
 import { z } from "zod";
 import { db } from "@platform/db/client";
 import { auditLogs, contractAnnexes, contractServices, contracts } from "@platform/db/schema";
@@ -41,8 +42,9 @@ export async function createContractAnnex(formData: FormData) {
       .from(contracts).where(and(eq(contracts.id, parsed.data.contractId), isNull(contracts.deletedAt))).limit(1));
   if (!contract || !["active", "expiring"].includes(contract.status)) redirect("/contracts?error=not-active");
   const id = randomUUID();
-  const annexNo = `ANX-${new Date().getFullYear()}-${id.slice(0, 8).toUpperCase()}`;
   await withTenantScope(database, { userType: "internal" }, async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'ANX-' + new Date().getFullYear()}))`);
+    const annexNo = await nextEntityNumber(tx, { prefix: "ANX", table: "contract_annexes", column: "annex_no" });
     await tx.insert(contractAnnexes).values({
       id, annexNo, contractId: contract.id, title: parsed.data.title,
       content: parsed.data.content, createdBy: session.userId,
@@ -95,8 +97,9 @@ export async function renewContract(formData: FormData) {
     tx.select().from(contractServices).where(eq(contractServices.contractId, source.id)));
   if (!sourceServices.length) redirect(`/contracts/${source.id}?error=no-services`);
   const newId = randomUUID();
-  const contractNo = `CTR-${new Date().getFullYear()}-${newId.slice(0, 8).toUpperCase()}`;
   await withTenantScope(database, { userType: "internal" }, async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'CTR-' + new Date().getFullYear()}))`);
+    const contractNo = await nextEntityNumber(tx, { prefix: "CTR", table: "contracts", column: "contract_no" });
     const changed = await tx.update(contracts).set({ status: "renewed", updatedAt: new Date() })
       .where(and(eq(contracts.id, source.id), eq(contracts.status, source.status))).returning({ id: contracts.id });
     if (!changed.length) throw new Error("تغيرت حالة العقد؛ أعد المحاولة");

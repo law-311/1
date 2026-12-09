@@ -8,7 +8,7 @@ import { sessions, users } from "@platform/db/schema";
 import { verifyPassword } from "@platform/auth/password";
 import {
   createSessionToken, hashSessionToken, INTERNAL_SESSION_COOKIE, sessionCookieOptions,
-  INTERNAL_IDLE_MINUTES, ABSOLUTE_SESSION_HOURS,
+  INTERNAL_IDLE_MINUTES, ABSOLUTE_SESSION_HOURS, REMEMBER_ME_DAYS,
 } from "@platform/auth/session";
 
 export type LoginState = { error?: string };
@@ -45,6 +45,7 @@ export async function login(_previous: LoginState, formData: FormData): Promise<
     lastLoginAt: now,
   }).where(eq(users.id, user.id));
 
+  const rememberMe = formData.get("remember") === "1";
   const token = createSessionToken();
   const requestHeaders = await headers();
   const forwardedFor = requestHeaders.get("x-forwarded-for");
@@ -54,13 +55,15 @@ export async function login(_previous: LoginState, formData: FormData): Promise<
     tokenHash: hashSessionToken(token),
     ip: forwardedFor?.split(",")[0]?.trim() ?? null,
     userAgent: requestHeaders.get("user-agent"),
-    expiresAt: new Date(now.getTime() + ABSOLUTE_SESSION_HOURS * 60 * 60 * 1000),
+    expiresAt: new Date(now.getTime() + (rememberMe
+      ? REMEMBER_ME_DAYS * 24 * 60 * 60 * 1000
+      : ABSOLUTE_SESSION_HOURS * 60 * 60 * 1000)),
   });
 
   (await cookies()).set(
     INTERNAL_SESSION_COOKIE,
     token,
-    sessionCookieOptions(INTERNAL_IDLE_MINUTES * 60),
+    sessionCookieOptions(rememberMe ? REMEMBER_ME_DAYS * 24 * 60 * 60 : INTERNAL_IDLE_MINUTES * 60),
   );
   redirect(user.mustChangePassword ? "/change-password" : "/dashboard");
 }

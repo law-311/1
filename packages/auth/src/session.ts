@@ -5,6 +5,8 @@ export const PORTAL_SESSION_COOKIE = "ins_portal_session";
 export const INTERNAL_IDLE_MINUTES = 8 * 60;
 export const PORTAL_IDLE_MINUTES = 2 * 60;
 export const ABSOLUTE_SESSION_HOURS = 12;
+/** Extended absolute session lifetime when "تذكرني" is checked. */
+export const REMEMBER_ME_DAYS = 30;
 
 export function createSessionToken(): string {
   return randomBytes(32).toString("base64url");

@@ -107,6 +107,37 @@ export async function telegramSendDocument(input: {
   };
 }
 
+/**
+ * Deletes a stored Telegram message. Used when a document is archived/deleted
+ * in the platform. Returns true only when Telegram confirmed the deletion
+ * (message deleted or already gone); callers must not claim deletion on false.
+ */
+/**
+ * Whether a MIME type can be rendered inline in the browser (PDF / images).
+ * Used to decide ?preview=1 inline delivery vs attachment download.
+ * ZIP / Office files stay as attachments (the portal does not render them).
+ */
+export function canPreviewInline(mimeType: string): boolean {
+  return ["application/pdf", "image/jpeg", "image/png"].includes(mimeType.toLowerCase());
+}
+
+export async function telegramDeleteMessage(input: { chatId: string; messageId: number }): Promise<boolean> {
+  const { token } = getTelegramConfig();
+  try {
+    const data = await telegramCall<boolean>("deleteMessage", {
+      chat_id: input.chatId,
+      message_id: input.messageId,
+    });
+    return data === true;
+  } catch (error) {
+    // A message that no longer exists counts as deleted for sync purposes.
+    if (error instanceof Error && /message to delete not found|message can't be deleted/i.test(error.message)) {
+      return true;
+    }
+    return false;
+  }
+}
+
 export async function telegramDownloadFile(fileId: string): Promise<Buffer> {
   const { token } = getTelegramConfig();
   const file = await telegramCall<{ file_path?: string }>("getFile", { file_id: fileId });

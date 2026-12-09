@@ -25,7 +25,40 @@ export function getObjectStorage() {
   return { client, bucket };
 }
 
-export type VerifiedDocumentType = { extension: "pdf" | "jpg" | "png" | "docx" | "xlsx"; mimeType: string };
+export type VerifiedDocumentType = { extension: "pdf" | "jpg" | "png" | "docx" | "xlsx" | "zip" | "doc" | "xls"; mimeType: string };
+
+/**
+ * Structural validation for generic ZIP archives: bounds entry count,
+ * rejects encrypted entries and path traversal, and caps the expanded
+ * size / ratio to harden against decompression bombs.
+ */
+function inspectZipContainer(bytes: Buffer): boolean {
+  const FILENAME_MAX = 512;
+  const TOTAL_MAX = 100 * 1024 * 1024;
+  const RATIO_MAX = 100;
+  if (bytes.length < 22 || bytes.readUInt32LE(bytes.length - 22) !== 0x06054b50) return false;
+  let pointer = 0;
+  const entryCount = bytes.readUInt16LE(bytes.length - 12);
+  if (entryCount === 0 || entryCount > 2000) return false;
+  let total: number | null = null;
+  for (let index = 0; index < entryCount; index++) {
+    if (pointer + 30 > bytes.length || bytes.readUInt32LE(pointer) !== 0x04034b50) return false;
+    const flags = bytes.readUInt16LE(pointer + 6);
+    if (flags & 0x01) return false; // encrypted
+    const compressedSize = bytes.readUInt32LE(pointer + 18);
+    const originalSize = bytes.readUInt32LE(pointer + 22);
+    const nameLength = bytes.readUInt16LE(pointer + 26);
+    const extraLength = bytes.readUInt16LE(pointer + 28);
+    if (nameLength === 0 || nameLength > FILENAME_MAX || pointer + 30 + nameLength > bytes.length) return false;
+    const name = bytes.subarray(pointer + 30, pointer + 30 + nameLength).toString("utf8");
+    if (name.includes("\\") || name.includes("..") || name.startsWith("/") || /^[a-zA-Z]:/.test(name)) return false;
+    total = (total ?? 0) + originalSize;
+    if (total > TOTAL_MAX) return false;
+    if (compressedSize > 0 && originalSize / compressedSize > RATIO_MAX) return false;
+    pointer += 30 + nameLength + extraLength + compressedSize;
+  }
+  return true;
+}
 
 function inspectOfficeContainer(bytes: Buffer, kind: "docx" | "xlsx"): boolean {
   if (bytes.length < 22) return false;
@@ -95,6 +128,27 @@ export async function verifyDocumentBytes(bytes: Buffer, originalName: string): 
   }
   if (extension === "xlsx" && (detected?.ext === "zip" || zipSignature) && inspectOfficeContainer(bytes, "xlsx")) {
     return { extension: "xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
+  }
+
+  // ZIP archives: same containment discipline as Office containers (entry
+  // count, encrypted entries, path traversal, expansion ratio). Files are
+  // stored as-is; the portal does not extract them (see README limitations).
+  if (extension === "zip" && (detected?.ext === "zip" || zipSignature) && inspectZipContainer(bytes)) {
+    return { extension: "zip", mimeType: "application/zip" };
+  }
+
+  // Legacy OLE2 containers (old .doc / .xls): verify the OLE signature only.
+  // Limitation (documented): binary office documents are not content-validated
+  // or converted server-side; they are stored and downloaded as-is, so
+  // rendering depends on the viewer's software. Prefer .docx/.xlsx.
+  const oleSignature = bytes.subarray(0, 8).equals(
+    Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
+  );
+  if (extension === "doc" && oleSignature) {
+    return { extension: "doc", mimeType: "application/msword" };
+  }
+  if (extension === "xls" && oleSignature) {
+    return { extension: "xls", mimeType: "application/vnd.ms-excel" };
   }
   return null;
 }

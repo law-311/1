@@ -4,14 +4,15 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { requirePermission } from "@platform/auth/permissions";
 import { db } from "@platform/db/client";
-import { auditLogs, clientUsers, documentVersions, documents } from "@platform/db/schema";
+import { auditLogs, clientUsers, documentVersions, documents, telegramFileRefs } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { getClientSession, getInternalSession } from "@/lib/auth";
 import { getObjectStorage, SIGNED_DOWNLOAD_SECONDS } from "@/lib/document-storage";
+import { canPreviewInline, telegramDownloadFile } from "@/lib/telegram";
 
 export const runtime = "nodejs";
 
-export async function GET(_request: Request, { params }: { params: Promise<{ versionId: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ versionId: string }> }) {
   const { versionId } = await params;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(versionId)) {
     return new Response("Not found", { status: 404 });
@@ -54,11 +55,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ver
     }
   }
 
+  const preview = new URL(request.url).searchParams.get("preview") === "1" && canPreviewInline(record.mimeType);
   try {
     const storage = getObjectStorage();
     const safeName = record.originalName.replace(/[\\r\\n"]/g, "_");
     const encodedName = encodeURIComponent(safeName).replace(/['()*!]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
-    const disposition = `attachment; filename="document"; filename*=UTF-8''${encodedName}`;
+    const disposition = preview
+      ? `inline; filename*=UTF-8''${encodedName}`
+      : `attachment; filename="document"; filename*=UTF-8''${encodedName}`;
     const url = await getSignedUrl(storage.client, new GetObjectCommand({
       Bucket: storage.bucket, Key: record.storageKey,
       ResponseContentType: record.mimeType,
@@ -76,6 +80,34 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ver
     response.headers.set("Cache-Control", "no-store");
     return response;
   } catch {
-    return NextResponse.json({ error: "تعذر إنشاء رابط تنزيل آمن" }, { status: 503 });
+    // Fallback: serve the mirrored copy from Telegram when the primary
+    // object store is unavailable. The bot token never leaves the server.
+    try {
+      const [ref] = await withTenantScope(db!, internal ? { userType: "internal" } : { userType: "client", clientId: portal!.clientId }, (tx) =>
+        tx.select({ fileId: telegramFileRefs.fileId }).from(telegramFileRefs)
+          .where(eq(telegramFileRefs.documentVersionId, versionId)).limit(1));
+      if (!ref) return NextResponse.json({ error: "تعذر إنشاء رابط تنزيل آمن" }, { status: 503 });
+      const bytes = await telegramDownloadFile(ref.fileId);
+      await db!.insert(auditLogs).values({
+        actorType: internal ? "internal" : "client",
+        actorId: internal?.userId ?? portal!.userId,
+        clientId: record.clientId,
+        entityType: "document", entityId: record.documentId, action: "download",
+        after: { versionId, actorType: internal ? "internal" : "client", source: "telegram_fallback" },
+      });
+      const safeName = record.originalName.replace(/[\\r\\n"]/g, "_");
+      const encodedName = encodeURIComponent(safeName).replace(/['()*!]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+      return new Response(bytes, {
+        headers: {
+          "Content-Type": record.mimeType,
+          "Content-Disposition": preview
+            ? `inline; filename*=UTF-8''${encodedName}`
+            : `attachment; filename="document"; filename*=UTF-8''${encodedName}`,
+          "Cache-Control": "no-store",
+        },
+      });
+    } catch {
+      return NextResponse.json({ error: "تعذر إنشاء رابط تنزيل آمن" }, { status: 503 });
+    }
   }
 }

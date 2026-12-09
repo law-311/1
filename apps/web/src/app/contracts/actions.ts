@@ -3,7 +3,8 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { nextEntityNumber } from "@/lib/numbering";
 import { z } from "zod";
 import { db } from "@platform/db/client";
 import { auditLogs, clients, contractServices, contracts, services } from "@platform/db/schema";
@@ -57,8 +58,11 @@ export async function createContract(formData: FormData) {
   const calculatedFees = selectedServices.reduce((total, service) => total + Number(service!.feeAmount), 0);
   if (Math.abs(calculatedFees - v.feesAmount) > 0.005) redirect("/contracts/new?error=fees");
   const id = randomUUID();
-  const contractNo = `CTR-${new Date().getFullYear()}-${id.slice(0, 8).toUpperCase()}`;
   await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    // Automatic sequential numbering (CTR-YYYY-NNNN) guarded by an advisory
+    // lock so concurrent writers cannot compute the same next value.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'CTR-' + new Date().getFullYear()}))`);
+    const contractNo = await nextEntityNumber(tx, { prefix: "CTR", table: "contracts", column: "contract_no" });
     await tx.insert(contracts).values({
       id, contractNo, clientId: v.clientId, startDate: v.startDate, endDate: v.endDate,
       status: "draft", scopeOfWork: v.scopeOfWork, deliverables: v.deliverables || null,
