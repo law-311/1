@@ -73,6 +73,7 @@ export default async function IncomeStatementPage({ searchParams }: { searchPara
       <label className="text-sm font-semibold">العملة<input name="currencyCode" required minLength={3} maxLength={3} pattern="[A-Za-z]{3}" defaultValue={filters.currencyCode} className="mt-2 w-full rounded-xl border p-3"/></label>
       <div className="flex items-end"><button className="w-full rounded-xl bg-[var(--navy)] p-3 font-bold text-white">عرض قائمة الدخل</button></div>
     </form>
+    {filters.clientId && filters.fiscalYearId ? <div className="mt-4 text-left"><a className="rounded-xl border px-4 py-2 text-sm font-bold text-[var(--navy)]" href={"/api/accounting/reports/export?report=income-statement&clientId="+filters.clientId+"&fiscalYearId="+filters.fiscalYearId+"&currencyCode="+filters.currencyCode}تصدير CSV</a></div> : null}
     {filters.clientId && filters.fiscalYearId ? <section className="mt-6 space-y-4">
       {groups.map((group)=><div key={group.key} className="overflow-hidden rounded-2xl border bg-white">
         <div className="flex items-center justify-between border-b bg-slate-50 p-4 font-bold"><span>{group.title}</span><span className="tabular-nums">{money(group.total)} {filters.currencyCode}</span></div>
