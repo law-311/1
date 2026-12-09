@@ -10,6 +10,7 @@ import { db } from "@platform/db/client";
 import { auditLogs, clients, departments, legalCases, legalHearings, legalCaseDocuments, legalCaseEvents, documents, users } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { getInternalSession } from "@/lib/auth";
+import { notify } from "@/lib/notifications";
 
 const optionalText = (value: FormDataEntryValue | null) =>
   typeof value === "string" && value.trim() ? value.trim() : undefined;
@@ -216,6 +217,15 @@ export async function addLegalHearing(formData: FormData) {
         outcome: data.outcome,
         nextHearingDate: data.nextHearingDate ?? null,
       },
+    });
+
+    await notify(tx, {
+      userId: data.attendedBy ?? session.userId,
+      clientId: legalCase.clientId,
+      type: "hearing_upcoming",
+      title: "تم تسجيل جلسة قضائية",
+      body: `القضية ${legalCase.caseNo ?? ""} — ${data.court} بتاريخ ${data.hearingDate}`,
+      link: `/legal/cases/${legalCase.id}`,
     });
   });
 

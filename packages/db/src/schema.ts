@@ -1192,3 +1192,22 @@ export const legalSources = pgTable("legal_sources", {
   index("legal_sources_type_idx").on(t.sourceType, t.updatedDate),
   check("legal_sources_type_check", sql`${t.sourceType} IN ('legislation','law','regulation','decision','judgment','publication','other')`),
 ]);
+
+export const notifications = pgTable("notifications", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  clientId: uuid("client_id").references(() => clients.id, { onDelete: "set null" }),
+  type: text("type").notNull(),
+  title: text("title").notNull(),
+  body: text("body"),
+  link: text("link"),
+  channel: text("channel").notNull().default("in_app"),
+  isRead: boolean("is_read").notNull().default(false),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index("notifications_user_unread_idx").on(t.userId, t.isRead, t.createdAt),
+  index("notifications_client_idx").on(t.clientId),
+  check("notifications_type_check", sql`${t.type} IN ('hearing_upcoming','appeal_deadline','contract_expiring','contract_renewal','financial_obligation','invoice_due','task_overdue','new_request','case_update','new_document','transaction_status','general')`),
+  check("notifications_channel_check", sql`${t.channel} IN ('in_app','email','telegram')`),
+]);

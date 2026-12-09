@@ -13,6 +13,7 @@ import {
 } from "@platform/db/schema";
 import { withTenantScope } from "@platform/db/tenant";
 import { getInternalSession } from "@/lib/auth";
+import { notify } from "@/lib/notifications";
 import { canManageTaskDepartment } from "@/lib/task-access";
 
 const emptyToUndefined = (value: FormDataEntryValue | null) =>
@@ -122,6 +123,14 @@ export async function createTask(formData: FormData) {
       entityType: "task", entityId: id, action: "create",
       after: { taskNo, status, contractId: serviceLink.contractId, assigneeId: data.assigneeId ?? null, reviewerId: data.reviewerId ?? null },
     });
+    if (data.assigneeId && data.assigneeId !== session.userId) {
+      await notify(tx, {
+        userId: data.assigneeId, clientId: data.clientId, type: "general",
+        title: "مهمة جديدة مسندة إليك",
+        body: `${taskNo} — ${data.title}`,
+        link: `/tasks/${id}`,
+      });
+    }
   });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
