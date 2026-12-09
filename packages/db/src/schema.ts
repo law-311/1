@@ -1211,3 +1211,34 @@ export const notifications = pgTable("notifications", {
   check("notifications_type_check", sql`${t.type} IN ('hearing_upcoming','appeal_deadline','contract_expiring','contract_renewal','financial_obligation','invoice_due','task_overdue','new_request','case_update','new_document','transaction_status','general')`),
   check("notifications_channel_check", sql`${t.channel} IN ('in_app','email','telegram')`),
 ]);
+
+export const subscriptionPlans = pgTable("subscription_plans", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull().unique(),
+  description: text("description"),
+  price: numeric("price", { precision: 19, scale: 4 }).notNull().default("0"),
+  currencyCode: varchar("currency_code", { length: 3 }).notNull().default("EGP"),
+  durationDays: integer("duration_days").notNull().default(365),
+  features: jsonb("features").notNull().default([]),
+  isActive: boolean("is_active").notNull().default(true),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const clientSubscriptions = pgTable("client_subscriptions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
+  planId: uuid("plan_id").notNull().references(() => subscriptionPlans.id, { onDelete: "restrict" }),
+  status: text("status").notNull().default("active"),
+  startDate: date("start_date").notNull(),
+  endDate: date("end_date").notNull(),
+  notes: text("notes"),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index("client_subscriptions_client_status_idx").on(t.clientId, t.status, t.endDate),
+  check("client_subscriptions_status_check", sql`${t.status} IN ('active','expired','suspended','cancelled')`),
+  check("client_subscriptions_dates_check", sql`${t.startDate} <= ${t.endDate}`),
+]);
