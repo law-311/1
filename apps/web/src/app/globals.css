@@ -27,3 +27,61 @@ a { color: inherit; text-decoration: none; }
   outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
+
+/* Unified navigation (InternalHeader + dashboard module groups).
+   Identity colors only: Navy #0b2545, Blue #1d6fb8, Gold #c9a227. */
+.nav-shell { position: sticky; top: 0; z-index: 40; box-shadow: 0 1px 0 rgba(11, 37, 69, 0.06); }
+.nav-groups { padding-top: 0.25rem; }
+.nav-group-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--navy);
+}
+.nav-group-title::before {
+  content: "";
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 9999px;
+  background: var(--gold);
+  flex-shrink: 0;
+}
+.nav-accent-navy::before { background: var(--navy); }
+.nav-accent-blue::before { background: var(--blue); }
+.nav-accent-gold::before { background: var(--gold); }
+.nav-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+}
+.module-card { position: relative; overflow: hidden; }
+.module-card::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: linear-gradient(180deg, var(--navy), var(--blue));
+  opacity: 0.85;
+}
+.module-marker {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.85rem;
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: #ffffff;
+  background: var(--navy);
+}
+.nav-accent-bg-blue { background: var(--blue); }
+.nav-accent-bg-gold { background: var(--gold); color: var(--navy); }
+@media (prefers-reduced-motion: reduce) {
+  .module-card, .module-card * { transition: none !important; }
+}

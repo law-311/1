@@ -7,6 +7,8 @@ const features = [
   { number: "04", title: "المهام وسير العمل", description: "توزيع الأعمال ومتابعة التنفيذ والمراجعة والتسليم." },
   { number: "05", title: "بوابة العميل", description: "متابعة الأعمال والطلبات والمستندات المنشورة من المكتب." },
   { number: "06", title: "إدارة فريق المكتب", description: "المستخدمون والأقسام والأدوار والصلاحيات." },
+  { number: "07", title: "النظام المحاسبي والضريبي", description: "السنوات المالية ودليل الحسابات والقيود والتقارير، مع الملفات والالتزامات والإقرارات الضريبية لكل عميل." },
+  { number: "08", title: "التكاملات الرسمية والبوابات", description: "سجل موحد للجهات الحكومية والخدمات الرسمية والمصادر القانونية مع بديل يدوي موثق وتسجيل نتائج كل استعلام." },
 ];
 
 export default function HomePage() {
@@ -39,7 +41,7 @@ export default function HomePage() {
               كل أعمال مكتبك، <span className="text-[var(--blue)]">في مكان واحد</span>
             </h1>
             <p className="mt-6 max-w-2xl text-base leading-8 text-slate-600 md:text-lg">
-              بيئة عمل مترابطة لإدارة العملاء والعقود والمهام والملفات القانونية، مع بوابة إلكترونية مستقلة تتيح لكل عميل متابعة أعماله بأمان.
+              بيئة عمل مترابطة لإدارة العملاء والعقود والمهام والملفات القانونية، مع نظام محاسبي وضريبي كامل وتكاملات رسمية موثقة، وبوابة إلكترونية مستقلة تتيح لكل عميل متابعة أعماله بأمان.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/login" className="rounded-xl bg-[var(--navy)] px-7 py-3.5 text-sm font-bold text-white shadow-lg shadow-blue-950/10 hover:bg-[var(--navy-soft)]">الدخول إلى النظام الداخلي</Link>
