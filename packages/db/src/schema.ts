@@ -1123,3 +1123,72 @@ export const clientAccountingAccountMappings = pgTable("client_accounting_accoun
   }).onDelete("restrict"),
   check("client_accounting_account_mappings_mapping_type_check", sql`${t.mappingType} IN ('receivable','sales_revenue','output_tax','payment_cash','payment_bank_transfer','payment_card','payment_cheque','payment_other','inventory_asset','inventory_offset','cost_of_goods_sold','inventory_adjustment','input_tax','accounts_payable')`),
 ]);
+
+export const governmentAuthorities = pgTable("government_authorities", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull().unique(),
+  category: text("category").notNull().default("other"),
+  officialUrl: text("official_url"),
+  notes: text("notes"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  check("government_authorities_category_check", sql`${t.category} IN ('justice','courts','state_council','parliament','customs','tax','trade','other')`),
+]);
+
+export const governmentServices = pgTable("government_services", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  authorityId: uuid("authority_id").notNull().references(() => governmentAuthorities.id, { onDelete: "restrict" }),
+  name: text("name").notNull(),
+  description: text("description"),
+  officialUrl: text("official_url"),
+  hasOfficialApi: boolean("has_official_api").notNull().default(false),
+  authRequirements: text("auth_requirements"),
+  usageTerms: text("usage_terms"),
+  status: text("status").notNull().default("manual_only"),
+  lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("government_services_authority_name_unique").on(t.authorityId, t.name),
+  index("government_services_authority_idx").on(t.authorityId),
+  check("government_services_status_check", sql`${t.status} IN ('manual_only','api_available','integrated','suspended')`),
+]);
+
+export const governmentQueryLogs = pgTable("government_query_logs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: uuid("client_id").references(() => clients.id, { onDelete: "set null" }),
+  serviceId: uuid("service_id").notNull().references(() => governmentServices.id, { onDelete: "restrict" }),
+  queryType: text("query_type").notNull(),
+  referenceNo: text("reference_no"),
+  resultSummary: text("result_summary"),
+  sourceUrl: text("source_url"),
+  status: text("status").notNull().default("recorded"),
+  errorMessage: text("error_message"),
+  queriedBy: uuid("queried_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index("government_query_logs_service_created_idx").on(t.serviceId, t.createdAt),
+  index("government_query_logs_client_idx").on(t.clientId),
+  check("government_query_logs_status_check", sql`${t.status} IN ('recorded','success','failed','pending')`),
+]);
+
+export const legalSources = pgTable("legal_sources", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  title: text("title").notNull(),
+  sourceType: text("source_type").notNull(),
+  sourceName: text("source_name").notNull(),
+  sourceUrl: text("source_url"),
+  publicationDate: date("publication_date"),
+  updatedDate: date("updated_date"),
+  notes: text("notes"),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index("legal_sources_type_idx").on(t.sourceType, t.updatedDate),
+  check("legal_sources_type_check", sql`${t.sourceType} IN ('legislation','law','regulation','decision','judgment','publication','other')`),
+]);
