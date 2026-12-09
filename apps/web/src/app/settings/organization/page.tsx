@@ -45,6 +45,7 @@ export default async function OrganizationSettingsPage({
     <main className="min-h-screen px-4 py-8 sm:px-6">
       <div className="mx-auto max-w-6xl">
         <Link href="/dashboard" className="text-sm font-semibold text-[var(--blue)]">العودة إلى لوحة المكتب</Link>
+        <Link href="/settings/subscriptions" className="ms-4 text-sm font-semibold text-[var(--blue)]">خطط واشتراكات العملاء</Link>
         <header className="mt-3">
           <h1 className="text-3xl font-bold text-[var(--navy)]">بيانات المؤسسة والأقسام</h1>
           <p className="mt-2 text-sm leading-7 text-slate-600">إعداد بيانات المكتب والسنة المالية والعملة، وإدارة الأقسام وربط مدير كل قسم بالموظف المسجل في النظام.</p>
