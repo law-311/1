@@ -211,11 +211,12 @@ export const documents = pgTable("documents", {
   category: text("category").notNull(),
   visibility: text("visibility").notNull().default("internal"),
   confidentiality: text("confidentiality").notNull().default("normal"),
+  fileNo: text("file_no"),
   currentVersionId: uuid("current_version_id"),
   uploadedBy: uuid("uploaded_by").references(() => users.id, { onDelete: "set null" }),
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
   ...timestamps,
-}, (t) => [index("documents_client_idx").on(t.clientId), uniqueIndex("documents_id_client_unique").on(t.id,t.clientId)]);
+}, (t) => [index("documents_client_idx").on(t.clientId), uniqueIndex("documents_id_client_unique").on(t.id,t.clientId), uniqueIndex("documents_file_no_unique").on(t.fileNo)]);
 
 export const documentVersions = pgTable("document_versions", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -262,12 +263,14 @@ export const telegramInbox = pgTable("telegram_inbox", {
   rawUpdate: jsonb("raw_update").notNull(),
   status: text("status").notNull().default("pending_review"),
   documentId: uuid("document_id").references(() => documents.id, { onDelete: "set null" }),
+  clientId: uuid("client_id").references(() => clients.id, { onDelete: "set null" }),
   receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
   processedAt: timestamp("processed_at", { withTimezone: true }),
 }, (t) => [
   uniqueIndex("telegram_inbox_message_unique").on(t.chatId, t.messageId),
   index("telegram_inbox_status_received_idx").on(t.status, t.receivedAt),
   index("telegram_inbox_unique_file_idx").on(t.fileUniqueId),
+  index("telegram_inbox_client_idx").on(t.clientId),
 ]);
 
 export const sessions = pgTable("sessions", {
@@ -1105,25 +1108,6 @@ export const clientInventoryMovements = pgTable("client_inventory_movements", {
 ]);
 
 
-export const clientAccountingAccountMappings = pgTable("client_accounting_account_mappings", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "restrict" }),
-  mappingType: text("mapping_type").notNull(),
-  accountId: uuid("account_id").notNull(),
-  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
-  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "restrict" }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [
-  uniqueIndex("client_accounting_account_mappings_client_type_unique").on(t.clientId, t.mappingType),
-  foreignKey({
-    name: "client_accounting_account_mappings_account_fk",
-    columns: [t.accountId, t.clientId],
-    foreignColumns: [clientChartAccounts.id, clientChartAccounts.clientId],
-  }).onDelete("restrict"),
-  check("client_accounting_account_mappings_mapping_type_check", sql`${t.mappingType} IN ('receivable','sales_revenue','output_tax','payment_cash','payment_bank_transfer','payment_card','payment_cheque','payment_other','inventory_asset','inventory_offset','cost_of_goods_sold','inventory_adjustment','input_tax','accounts_payable')`),
-]);
-
 export const governmentAuthorities = pgTable("government_authorities", {
   id: uuid("id").defaultRandom().primaryKey(),
   name: text("name").notNull().unique(),
@@ -1242,3 +1226,37 @@ export const clientSubscriptions = pgTable("client_subscriptions", {
   check("client_subscriptions_status_check", sql`${t.status} IN ('active','expired','suspended','cancelled')`),
   check("client_subscriptions_dates_check", sql`${t.startDate} <= ${t.endDate}`),
 ]);
+
+export const clientContacts = pgTable("client_contacts", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+  fullName: text("full_name").notNull(),
+  jobTitle: text("job_title"),
+  phone: text("phone"),
+  email: text("email"),
+  notes: text("notes"),
+  isPrimary: boolean("is_primary").notNull().default(false),
+  ...timestamps,
+}, (t) => [index("client_contacts_client_idx").on(t.clientId)]);
+
+export const clientBranches = pgTable("client_branches", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+  branchName: text("branch_name").notNull(),
+  governorate: text("governorate"),
+  city: text("city"),
+  street: text("street"),
+  phone: text("phone"),
+  email: text("email"),
+  isHeadOffice: boolean("is_head_office").notNull().default(false),
+  ...timestamps,
+}, (t) => [index("client_branches_client_idx").on(t.clientId)]);
+
+export const passwordResetTokens = pgTable("password_reset_tokens", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("password_reset_tokens_user_idx").on(t.userId)]);

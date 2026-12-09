@@ -1,5 +1,6 @@
 import type { Database } from "@platform/db/client";
 import { notifications } from "@platform/db/schema";
+import { deliverNotification } from "./notification-channels";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -28,4 +29,13 @@ export async function notify(tx: Tx, input: NotificationInput) {
     link: input.link ?? null,
     channel: input.channel ?? "in_app",
   });
+  // Best-effort external delivery when the channel provider is configured.
+  // The in-app row above is the durable record; a failed delivery is retried
+  // by creating a new notification and never throws into the caller.
+  if ((input.channel ?? "in_app") !== "in_app") {
+    await deliverNotification({
+      channel: input.channel ?? "in_app",
+      title: input.title, body: input.body ?? null, link: input.link ?? null,
+    }).catch(() => undefined);
+  }
 }

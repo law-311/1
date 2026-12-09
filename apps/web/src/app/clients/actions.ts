@@ -155,3 +155,30 @@ export async function archiveClient(formData: FormData) {
   revalidatePath("/clients");
   redirect("/clients?archived=1");
 }
+
+export async function restoreClient(formData: FormData) {
+  const session = await getInternalSession();
+  if (!session) redirect("/login");
+  requirePermission(session, "clients.edit");
+  if (!db) throw new Error("قاعدة البيانات غير متصلة");
+  const id = z.string().uuid().parse(formData.get("clientId"));
+  const [before] = await withTenantScope(db, { userType: "internal" }, (tx) =>
+    tx.select().from(clients).where(eq(clients.id, id)).limit(1));
+  if (!before || !before.deletedAt) redirect("/clients?error=not-found");
+  await withTenantScope(db, { userType: "internal" }, async (tx) => {
+    const restoredAt = new Date();
+    // Reactivate portal accounts suspended by archiving. Sessions stay revoked
+    // on purpose: users must log in again after a restore.
+    await tx.update(clientUsers).set({ status: "active", updatedAt: restoredAt })
+      .where(and(eq(clientUsers.clientId, id), eq(clientUsers.status, "suspended")));
+    await tx.update(clients).set({ deletedAt: null, updatedAt: restoredAt }).where(eq(clients.id, id));
+    await tx.insert(auditLogs).values({
+      actorType: "internal", actorId: session.userId, entityType: "client",
+      entityId: id, action: "update",
+      before: { code: before.code, legalNameAr: before.legalNameAr, deletedAt: before.deletedAt.toISOString() },
+      after: { restored: true },
+    });
+  });
+  revalidatePath("/clients");
+  redirect(`/clients/${id}`);
+}

@@ -1,7 +1,8 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
+import { nextEntityNumber } from "@/lib/numbering";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -27,8 +28,9 @@ export async function createClientRequest(formData: FormData) {
   });
   if (!parsed.success) redirect("/portal/requests?error=invalid");
   const id = randomUUID();
-  const requestNo = `REQ-${new Date().getFullYear()}-${id.slice(0,8).toUpperCase()}`;
   await withTenantScope(db,{userType:"client",clientId:session.clientId},async(tx)=>{
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`REQ-${session.clientId}`}))`);
+    const requestNo = await nextEntityNumber(tx, { prefix: "REQ", table: "client_requests", column: "request_no", clientId: session.clientId });
     await tx.insert(clientRequests).values({
       id, requestNo, clientId:session.clientId,
       createdByClientUserId:session.userId,

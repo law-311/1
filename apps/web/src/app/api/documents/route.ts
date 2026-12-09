@@ -11,6 +11,8 @@ import {
   cleanOriginalName, getObjectStorage, makeStorageKey, MAX_DOCUMENT_BYTES, sha256Hex, verifyDocumentBytes,
 } from "@/lib/document-storage";
 import { getTelegramConfig, telegramSendDocument } from "@/lib/telegram";
+import { scanDocumentFile } from "@/lib/antivirus";
+import { nextEntityNumber } from "@/lib/numbering";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -90,9 +92,18 @@ export async function POST(request: Request) {
   const originalName = cleanOriginalName(file.name);
   const verified = await verifyDocumentBytes(bytes, originalName);
   if (!verified) {
-    return NextResponse.json({ error: "نوع الملف غير مدعوم أو أن محتواه لا يطابق امتداده. المسموح PDF وJPG وPNG وDOCX وXLSX." }, { status: 415 });
+    return NextResponse.json({ error: "نوع الملف غير مدعوم أو أن محتواه لا يطابق امتداده. المسموح PDF وJPG وPNG وDOCX وXLSX وZIP وDOC وXLS." }, { status: 415 });
   }
   const checksum = sha256Hex(bytes);
+
+  const antivirus = await scanDocumentFile({ bytes, fileName: originalName, mimeType: verified.mimeType })
+    .catch(() => null);
+  if (antivirus?.status === "infected") {
+    return NextResponse.json({ error: "تم رفض الملف لأنه لم يجتز فحص مكافحة الفيروسات." }, { status: 415 });
+  }
+  if (antivirus === null) {
+    return NextResponse.json({ error: "تعذر تنفيذ فحص مكافحة الفيروسات. لم يتم رفع الملف." }, { status: 503 });
+  }
   const documentId = documentIdValue || randomUUID();
   const versionId = randomUUID();
   const storageKey = makeStorageKey(clientId, category, verified.extension);
@@ -122,17 +133,43 @@ export async function POST(request: Request) {
 
   // Keep the existing Telegram mirror behavior, but S3 remains the primary
   // object store and the only storage key used by the download endpoint.
-  let telegramFile: Awaited<ReturnType<typeof telegramSendDocument>>;
+  // Deduplication: identical bytes previously mirrored to Telegram are
+  // referenced, not re-sent (Telegram dedupes by file_unique_id anyway).
+  let telegramFile: Awaited<ReturnType<typeof telegramSendDocument>> | null = null;
   let telegramChatId: string;
+  let telegramDeduped = false;
   try {
     const telegramConfig = getTelegramConfig();
     telegramChatId = telegramConfig.chatId;
-    telegramFile = await telegramSendDocument({
-      bytes,
-      fileName: originalName,
-      mimeType: verified.mimeType,
-      caption: "مستند: " + title + " | التصنيف: " + category + " | العميل: " + clientId,
-    });
+    const prior = await withTenantScope(db, { userType: "internal" }, (tx) =>
+      tx.select({ messageId: telegramFileRefs.messageId, fileId: telegramFileRefs.fileId })
+        .from(telegramFileRefs)
+        .innerJoin(documentVersions, eq(telegramFileRefs.documentVersionId, documentVersions.id))
+        .where(eq(documentVersions.checksum, checksum))
+        .limit(1));
+    if (prior.length) {
+      telegramFile = {
+        messageId: prior[0].messageId, fileId: prior[0].fileId,
+        fileUniqueId: "", fileName: originalName, mimeType: verified.mimeType, fileSize: bytes.length,
+      };
+      telegramDeduped = true;
+    } else {
+      // One automatic retry guards against transient network failures; the
+      // ref row is only written once a message is confirmed.
+      for (let attempt = 0; attempt < 2 && !telegramFile; attempt++) {
+        try {
+          telegramFile = await telegramSendDocument({
+            bytes,
+            fileName: originalName,
+            mimeType: verified.mimeType,
+            caption: "مستند: " + title + " | التصنيف: " + category + " | العميل: " + clientId,
+          });
+        } catch (error) {
+          if (attempt === 1) throw error;
+          await new Promise((resolve) => setTimeout(resolve, 800));
+        }
+      }
+    }
   } catch {
     try {
       await storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: storageKey }));
@@ -159,8 +196,11 @@ export async function POST(request: Request) {
           uploadedBy: session.userId, updatedAt: new Date(),
         }).where(eq(documents.id, documentId));
       } else {
+        // Public file register number (DOC-YYYY-NNNN), sequential per client.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`DOC-${clientId}`}))`);
+        const fileNo = await nextEntityNumber(tx, { prefix: "DOC", table: "documents", column: "file_no", clientId });
         await tx.insert(documents).values({
-          id: documentId, clientId, title, category, visibility: "internal",
+          id: documentId, clientId, fileNo, title, category, visibility: "internal",
           confidentiality, uploadedBy: session.userId,
         });
       }
@@ -173,7 +213,7 @@ export async function POST(request: Request) {
       const telegramReferenceIndexed = Boolean(
         (telegramRefTableRows as unknown as Array<{ available?: boolean }>)[0]?.available,
       );
-      if (telegramReferenceIndexed) {
+      if (telegramReferenceIndexed && telegramFile && !telegramDeduped) {
         await tx.insert(telegramFileRefs).values({
           documentVersionId: versionId,
           chatId: telegramChatId,
@@ -192,7 +232,7 @@ export async function POST(request: Request) {
         after: {
           title, category, versionNo, originalName, byteSize: bytes.length, checksum,
           visibility: "internal", confidentiality, storage: "s3",
-          telegramMirror: "sent", telegramReferenceIndexed,
+          telegramMirror: telegramDeduped ? "deduped" : "sent", telegramReferenceIndexed, antivirusScan: antivirus.status,
         },
       });
       return { documentId, versionId, versionNo, telegramReferenceIndexed };

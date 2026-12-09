@@ -22,6 +22,14 @@ function csvCell(value: string | number) {
   const text = String(value);
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
+function escapeCell(value: string) {
+  return value.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]!));
+}
+/** Excel-compatible .xls (HTML table). Opens in Excel/Sheets directly. */
+function rowsToXls(rows: string[][]) {
+  const body = rows.map((row) => `<tr>${row.map((cell) => `<td>${escapeCell(cell)}</td>`).join("")}</tr>`).join("");
+  return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"></head><body dir="rtl"><table border="1">${body}</table></body></html>`;
+}
 function toCsv(rows: string[][]) {
   return "﻿" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
@@ -37,6 +45,8 @@ export async function GET(request: Request) {
   const accountId = url.searchParams.get("accountId") ?? "";
   const currencyCode = /^[A-Za-z]{3}$/.test(url.searchParams.get("currencyCode") ?? "")
     ? (url.searchParams.get("currencyCode") as string).toUpperCase() : "EGP";
+  const formatParam = url.searchParams.get("format") ?? "csv";
+  const format = formatParam === "xls" || formatParam === "excel" ? "excel" : formatParam === "pdf" ? "pdf" : "csv";
   const reports = ["trial-balance", "income-statement", "balance-sheet", "general-ledger"];
   if (!reports.includes(report) || !uuidPattern.test(clientId) || !uuidPattern.test(fiscalYearId)) {
     return new Response("معلمات غير صالحة", { status: 400 });
@@ -79,7 +89,7 @@ export async function GET(request: Request) {
     await tx.insert(auditLogs).values({
       actorType: "internal", actorId: session.userId, clientId, entityType: "accounting_report",
       entityId: fiscalYearId, action: "export",
-      after: { report, currencyCode, exportedAt: new Date().toISOString() },
+      after: { report, currencyCode, format, exportedAt: new Date().toISOString() },
     });
     return { accounts, movements, opening };
   });
@@ -137,6 +147,24 @@ export async function GET(request: Request) {
     filename = `general-ledger-${account?.code ?? accountId}-${currencyCode}.csv`;
   }
 
+  if (format === "pdf") {
+    // PDF export is the print-ready report page (browser "Save as PDF"),
+    // which renders Arabic correctly without a PDF rendering library.
+    const params = new URLSearchParams({
+      report, clientId, fiscalYearId, currencyCode,
+      ...(report === "general-ledger" ? { accountId } : {}),
+    });
+    return Response.redirect(new URL(`/accounting/reports/export/print?${params.toString()}`, request.url));
+  }
+  if (format === "excel") {
+    return new Response(rowsToXls(rows), {
+      headers: {
+        "Content-Type": "application/vnd.ms-excel; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${filename.replace(/\.csv$/, ".xls")}"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
   return new Response(toCsv(rows), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
