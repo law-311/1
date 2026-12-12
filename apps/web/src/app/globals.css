@@ -11,16 +11,23 @@
   --muted: #5b6b7f;
 }
 
-* { box-sizing: border-box; }
-html { direction: rtl; }
-body {
-  margin: 0;
-  background: var(--canvas);
-  color: var(--ink);
-  font-family: Arial, "Noto Sans Arabic", sans-serif;
+/* Base element styles belong in the base layer: unlayered author CSS beats
+   Tailwind's layered utilities, so a global `a { color: inherit }` used to
+   override `text-white` on dark navy link-buttons (accounting/legal),
+   leaving dark text on a dark background. In @layer base the utilities win,
+   while plain links/buttons without a text utility still inherit as before. */
+@layer base {
+  * { box-sizing: border-box; }
+  html { direction: rtl; }
+  body {
+    margin: 0;
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: Arial, "Noto Sans Arabic", sans-serif;
+  }
+  button, input { font: inherit; }
+  a { color: inherit; text-decoration: none; }
 }
-button, input { font: inherit; }
-a { color: inherit; text-decoration: none; }
 
 /* Keyboard accessibility: keep a visible focus indicator across all routes. */
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
